@@ -15,6 +15,7 @@ class AppSettings {
     this.audioPreference = 'zh',
     this.themeMode = 'light',
     this.launchAtStartup = false,
+    this.autoScanEnabled = true,
     this.watchLimitMinutes = 45,
     this.breakMinutes = 10,
     this.screenTimePasswordHash = '',
@@ -48,6 +49,10 @@ class AppSettings {
 
   /// Whether the app should be launched on Windows sign-in.
   final bool launchAtStartup;
+
+  /// Whether media roots are watched so new files are picked up without the
+  /// user pressing 重新扫描.
+  final bool autoScanEnabled;
 
   /// Maximum continuous playback time before a forced break.
   final int watchLimitMinutes;
@@ -118,6 +123,7 @@ class AppSettingsStore {
       audioPreference: json['audioPreference'] as String? ?? 'zh',
       themeMode: json['themeMode'] as String? ?? 'light',
       launchAtStartup: json['launchAtStartup'] as bool? ?? false,
+      autoScanEnabled: json['autoScanEnabled'] as bool? ?? true,
       watchLimitMinutes: json['watchLimitMinutes'] as int? ?? 45,
       breakMinutes: json['breakMinutes'] as int? ?? 10,
       screenTimePasswordHash: json['screenTimePasswordHash'] as String? ?? '',
@@ -148,6 +154,7 @@ class AppSettingsStore {
       'audioPreference': settings.audioPreference,
       'themeMode': settings.themeMode,
       'launchAtStartup': settings.launchAtStartup,
+      'autoScanEnabled': settings.autoScanEnabled,
       'watchLimitMinutes': settings.watchLimitMinutes,
       'breakMinutes': settings.breakMinutes,
       'screenTimePasswordHash': settings.screenTimePasswordHash,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -6,7 +7,7 @@ import 'media_source.dart';
 /// The built-in source: folders on this machine's filesystem, including
 /// mapped network drives and UNC shares (`\\nas\share`). Paths are OS-native
 /// and playable directly.
-class LocalFileSource implements MediaSource {
+class LocalFileSource implements WatchableMediaSource {
   const LocalFileSource({this.caseSensitive = false});
 
   /// Windows local folders use false. A future case-sensitive local-filesystem
@@ -79,4 +80,69 @@ class LocalFileSource implements MediaSource {
   @override
   String identityKeyOf(String path) =>
       caseSensitive ? path : path.toLowerCase();
+
+  /// Watches every root recursively. One controller fans the per-root
+  /// watchers into a single stream so the caller manages one subscription.
+  @override
+  Stream<void> watchRoots(List<String> rootPaths) {
+    final subscriptions = <StreamSubscription<FileSystemEvent>>[];
+    final paths = List<String>.of(rootPaths);
+    late final StreamController<void> controller;
+
+    controller = StreamController<void>(
+      onListen: () {
+        for (final rootPath in paths) {
+          final directory = Directory(rootPath);
+          try {
+            if (!directory.existsSync()) {
+              continue;
+            }
+            subscriptions.add(
+              directory
+                  .watch(recursive: true)
+                  .listen(
+                    (event) {
+                      if (_touchesVideo(event)) {
+                        controller.add(null);
+                      }
+                    },
+                    // One root going away (unplugged drive, dropped share)
+                    // must not tear down the watchers on the others.
+                    onError: (Object _) {},
+                    cancelOnError: false,
+                  ),
+            );
+          } on FileSystemException {
+            // Unwatchable root — skipped silently, matching listVideos.
+          } on UnsupportedError {
+            // Platform without recursive watching; manual scanning still works.
+          }
+        }
+      },
+      onCancel: () async {
+        for (final subscription in subscriptions) {
+          await subscription.cancel();
+        }
+        subscriptions.clear();
+      },
+    );
+
+    return controller.stream;
+  }
+
+  /// Whether an event could change what a scan would find. Directory events
+  /// count because a renamed or moved folder carries its videos with it;
+  /// sidecar files (.srt/.nfo/.jpg) don't, since only video files are
+  /// indexed — filtering them here keeps a subtitle download from
+  /// triggering a full rescan.
+  static bool _touchesVideo(FileSystemEvent event) {
+    if (event.isDirectory || isVideoFilePath(event.path)) {
+      return true;
+    }
+    if (event is FileSystemMoveEvent) {
+      final destination = event.destination;
+      return destination != null && isVideoFilePath(destination);
+    }
+    return false;
+  }
 }

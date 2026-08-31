@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -44,5 +45,62 @@ void main() {
     expect(source.id, localMediaSourceId);
     expect(source.playbackUriOf(r'D:\a\b.mkv'), r'D:\a\b.mkv');
     expect(source.identityKeyOf(r'D:\A\B.MKV'), r'd:\a\b.mkv');
+  });
+
+  test('新增视频文件时发出变化事件', () async {
+    final root = await Directory.systemTemp.createTemp('moviehub-watch-');
+    addTearDown(() => root.delete(recursive: true));
+
+    final changed = Completer<void>();
+    final subscription = const LocalFileSource().watchRoots([root.path]).listen((
+      _,
+    ) {
+      if (!changed.isCompleted) {
+        changed.complete();
+      }
+    });
+    addTearDown(subscription.cancel);
+
+    // 系统监听器挂上需要一点时间，重复写入直到事件到达。
+    final poke = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      File(
+        '${root.path}${Platform.pathSeparator}New.mkv',
+      ).writeAsStringSync('x');
+    });
+    addTearDown(poke.cancel);
+
+    await expectLater(
+      changed.future.timeout(const Duration(seconds: 15)),
+      completes,
+    );
+  });
+
+  test('无法监听的根不影响其它根的事件', () async {
+    final root = await Directory.systemTemp.createTemp('moviehub-watch-mix-');
+    addTearDown(() => root.delete(recursive: true));
+    final missing =
+        '${Directory.systemTemp.path}${Platform.pathSeparator}moviehub-nope-watch';
+
+    final changed = Completer<void>();
+    final subscription = const LocalFileSource()
+        .watchRoots([missing, root.path])
+        .listen((_) {
+          if (!changed.isCompleted) {
+            changed.complete();
+          }
+        });
+    addTearDown(subscription.cancel);
+
+    final poke = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      File(
+        '${root.path}${Platform.pathSeparator}New.mkv',
+      ).writeAsStringSync('x');
+    });
+    addTearDown(poke.cancel);
+
+    await expectLater(
+      changed.future.timeout(const Duration(seconds: 15)),
+      completes,
+    );
   });
 }

@@ -558,10 +558,22 @@ class _LibraryTab extends StatelessWidget {
             ],
           ),
         ),
+        if (controller.supportsAutoScan)
+          _SettingsCard(
+            title: '自动扫描',
+            subtitle: '开启后，影视目录里新增、删除或移动文件会自动更新媒体库。',
+            child: _SwitchRow(
+              icon: Icons.autorenew,
+              title: '监控影视目录变化',
+              subtitle: '文件复制完成后稍等几秒自动扫描；播放中会推迟到播放结束。',
+              value: settings.autoScanEnabled,
+              onChanged: (value) =>
+                  unawaited(settings.setAutoScanEnabled(value)),
+            ),
+          ),
         _SettingsCard(
           title: '扫描状态',
-          subtitle: '扫描会保留已刮削信息、收藏和播放进度。',
-          child: _StatusTileGrid(
+          subtitle: '扫描会保留已刮削信息、收藏和播放进度。',          child: _StatusTileGrid(
             children: [
               _StatusTile(
                 icon: Icons.video_library_outlined,

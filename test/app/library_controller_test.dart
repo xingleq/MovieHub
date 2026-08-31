@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moviehub/app/library_controller.dart';
 import 'package:moviehub/app/settings_controller.dart';
@@ -5,6 +8,7 @@ import 'package:moviehub/core/media/media_item.dart';
 import 'package:moviehub/core/media/media_library_store.dart';
 import 'package:moviehub/core/media/media_scanner.dart';
 import 'package:moviehub/core/media/sources/media_source.dart';
+import 'package:moviehub/core/settings/app_settings_store.dart';
 import 'package:moviehub/core/system/platform_services.dart';
 
 class _MemoryLibraryStore implements MediaLibraryStorage {
@@ -46,6 +50,37 @@ class _StreamSource implements MediaSource {
 
   @override
   String identityKeyOf(String path) => path;
+}
+
+/// Watchable in-memory source: the test pushes change events by hand and
+/// counts how many scans they cause.
+class _WatchableSource implements WatchableMediaSource {
+  final _changes = StreamController<void>.broadcast();
+  var listVideosCalls = 0;
+  List<String>? watchedRoots;
+
+  void emitChange() => _changes.add(null);
+
+  @override
+  String get id => 'local';
+
+  @override
+  Future<MediaSourceListing> listVideos(String rootPath) async {
+    listVideosCalls++;
+    return const MediaSourceListing(entries: [], skippedPaths: []);
+  }
+
+  @override
+  String playbackUriOf(String path) => path;
+
+  @override
+  String identityKeyOf(String path) => path;
+
+  @override
+  Stream<void> watchRoots(List<String> rootPaths) {
+    watchedRoots = List<String>.of(rootPaths);
+    return _changes.stream;
+  }
 }
 
 class _RecordingShell implements ShellIntegration {
@@ -282,5 +317,121 @@ void main() {
 
     expect(shell.revealed, isEmpty);
     expect(library.error, contains('当前媒体源不支持'));
+  });
+
+  group('自动扫描', () {
+    late _WatchableSource source;
+
+    setUp(() => source = _WatchableSource());
+
+    LibraryController buildLibrary({
+      SettingsController? withSettings,
+      List<String> roots = const ['D:/media'],
+    }) {
+      return LibraryController(
+        settings: withSettings ?? settings,
+        store: _MemoryLibraryStore(
+          MediaLibrarySnapshot(roots: roots, items: const []),
+        ),
+        scanner: MediaScanner(source: source),
+        autoScanQuietPeriod: const Duration(milliseconds: 20),
+      );
+    }
+
+    /// Settings backed by a throwaway directory — these tests persist
+    /// preferences, which must not touch the developer's real app data.
+    Future<SettingsController> temporarySettings() async {
+      final directory = await Directory.systemTemp.createTemp(
+        'moviehub-settings-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      return SettingsController(
+        store: AppSettingsStore(storageDirectory: directory),
+      );
+    }
+
+    test('目录变化在静默期后触发一次扫描', () async {
+      library.dispose();
+      library = buildLibrary();
+      await library.load();
+
+      expect(library.supportsAutoScan, isTrue);
+      expect(source.watchedRoots, ['D:/media']);
+      expect(source.listVideosCalls, 0);
+
+      source.emitChange();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      expect(source.listVideosCalls, 1);
+    });
+
+    test('静默期内的连续变化合并为一次扫描', () async {
+      library.dispose();
+      library = buildLibrary();
+      await library.load();
+
+      for (var i = 0; i < 5; i++) {
+        source.emitChange();
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      expect(source.listVideosCalls, 1);
+    });
+
+    test('没有影视目录时不订阅监听', () async {
+      library.dispose();
+      library = buildLibrary(roots: const []);
+      await library.load();
+
+      expect(source.watchedRoots, isNull);
+    });
+
+    test('关闭自动扫描后不再触发扫描', () async {
+      library.dispose();
+      settings.dispose();
+      settings = await temporarySettings();
+      library = buildLibrary(withSettings: settings);
+      await library.load();
+
+      await settings.setAutoScanEnabled(false);
+      source.emitChange();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      expect(source.listVideosCalls, 0);
+    });
+
+    test('播放中推迟自动扫描，播放结束后补扫', () async {
+      library.dispose();
+      settings.dispose();
+      settings = await temporarySettings();
+      library = buildLibrary(withSettings: settings);
+      await library.load();
+
+      await settings.setPlaybackActive(true);
+      expect(settings.playbackActive, isTrue);
+
+      source.emitChange();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(source.listVideosCalls, 0);
+
+      await settings.setPlaybackActive(false);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(source.listVideosCalls, 1);
+    });
+
+    test('源不支持监听时不启用自动扫描', () async {
+      library.dispose();
+      library = LibraryController(
+        settings: settings,
+        store: _MemoryLibraryStore(
+          const MediaLibrarySnapshot(roots: ['D:/media'], items: []),
+        ),
+        scanner: MediaScanner(source: const _StreamSource()),
+      );
+      await library.load();
+
+      expect(library.supportsAutoScan, isFalse);
+    });
   });
 }

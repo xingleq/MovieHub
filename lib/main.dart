@@ -72,6 +72,7 @@ class _MovieHubAppState extends State<MovieHubApp> {
 
   static ThemeMode _themeModeOf(String value) {
     return switch (value) {
+      'dark' => ThemeMode.dark,
       'light' => ThemeMode.light,
       'system' => ThemeMode.system,
       _ => ThemeMode.light,

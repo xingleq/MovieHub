@@ -31,6 +31,27 @@ abstract interface class MediaSource {
 /// for items persisted before `MediaItem.sourceId` existed.
 const String localMediaSourceId = 'local';
 
+/// Optional capability: a source that reports when its own content changes,
+/// so the library can rescan without the user asking.
+///
+/// Kept off [MediaSource] on purpose — a source whose backend has no cheap
+/// change feed (WebDAV/网盘 polling costs a full listing) simply doesn't
+/// implement it. Callers check with `is WatchableMediaSource` and fall back
+/// to manual scanning, the same way the platform services hide unsupported
+/// entry points behind capability flags.
+abstract interface class WatchableMediaSource implements MediaSource {
+  /// Emits whenever something under [rootPaths] may have changed. Carries no
+  /// payload by design: the source promises only "a rescan is worth doing",
+  /// never what specifically changed — callers must not build incremental
+  /// logic on top of it.
+  ///
+  /// Watching starts on listen and stops when the subscription is cancelled.
+  /// Roots that cannot be watched (missing, permission denied, dropped
+  /// share) are skipped silently; like [MediaSource.listVideos], one bad
+  /// root never throws and never stops the others.
+  Stream<void> watchRoots(List<String> rootPaths);
+}
+
 /// One video file enumerated from a source. Plain sendable data — listings
 /// cross isolate boundaries.
 class MediaSourceEntry {

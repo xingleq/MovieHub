@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 
@@ -17,19 +19,24 @@ import 'settings_controller.dart';
 /// this class only reads the TMDB token/proxy from it.
 class LibraryController extends ChangeNotifier {
   LibraryController({
-    required this._settings,
+    required SettingsController settings,
     MediaLibraryStorage? store,
     MediaScanner? scanner,
     Iterable<MediaSource> mediaSources = const [],
     TmdbClient? tmdbClient,
-  }) : _store =
+    Duration? autoScanQuietPeriod,
+  }) : _settings = settings,
+       _store =
            store ?? MediaLibrarySqliteStore(legacyStore: MediaLibraryStore()),
        _scanner = scanner ?? MediaScanner(),
-       _tmdbClient = tmdbClient ?? TmdbClient() {
+       _tmdbClient = tmdbClient ?? TmdbClient(),
+       _autoScanQuietPeriod = autoScanQuietPeriod ?? _defaultAutoScanQuietPeriod,
+       _autoScanEnabled = settings.autoScanEnabled {
     _sources = {
       _scanner.source.id: _scanner.source,
       for (final source in mediaSources) source.id: source,
     };
+    _settings.addListener(_handleSettingsChanged);
   }
 
   final SettingsController _settings;
@@ -41,6 +48,17 @@ class LibraryController extends ChangeNotifier {
   /// Pause between TMDB matches during a batch run, to stay far away from
   /// the API rate limit.
   static const _batchMatchInterval = Duration(milliseconds: 250);
+
+  /// Quiet period after the last filesystem change before an automatic scan
+  /// starts. Copying a large file in fires events the whole way through, so
+  /// waiting for silence turns one import into one scan at the end rather
+  /// than several mid-copy.
+  static const _defaultAutoScanQuietPeriod = Duration(seconds: 5);
+
+  final Duration _autoScanQuietPeriod;
+  StreamSubscription<void>? _sourceWatch;
+  Timer? _autoScanDebounce;
+  bool _autoScanEnabled;
 
   var _roots = <String>[];
   var _items = <MediaItem>[];
@@ -268,6 +286,9 @@ class LibraryController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _settings.removeListener(_handleSettingsChanged);
+    _autoScanDebounce?.cancel();
+    unawaited(_sourceWatch?.cancel());
     final store = _store;
     if (store is MediaLibrarySqliteStore) {
       store.dispose();
@@ -289,6 +310,62 @@ class LibraryController extends ChangeNotifier {
     }
     _error = null;
     notifyListeners();
+  }
+
+  /// Whether the scanned source can report its own changes — the settings
+  /// toggle hides itself when it cannot.
+  bool get supportsAutoScan => _scanner.source is WatchableMediaSource;
+
+  /// (Re)subscribes to source change notifications for the current roots.
+  /// Called whenever the roots or the preference change.
+  ///
+  /// Watches only the scanner's source, mirroring [scan]: a change from any
+  /// other configured source could not be picked up anyway until the scan
+  /// path itself becomes multi-source (see the second-source checklist in
+  /// the architecture notes).
+  void _restartWatching() {
+    _autoScanDebounce?.cancel();
+    _autoScanDebounce = null;
+    unawaited(_sourceWatch?.cancel());
+    _sourceWatch = null;
+
+    if (_disposed || !_autoScanEnabled || _roots.isEmpty) {
+      return;
+    }
+    final source = _scanner.source;
+    if (source is! WatchableMediaSource) {
+      return;
+    }
+    _sourceWatch = source.watchRoots(_roots).listen((_) => _scheduleAutoScan());
+  }
+
+  void _scheduleAutoScan() {
+    _autoScanDebounce?.cancel();
+    _autoScanDebounce = Timer(_autoScanQuietPeriod, _runAutoScan);
+  }
+
+  void _runAutoScan() {
+    if (_disposed || !_autoScanEnabled) {
+      return;
+    }
+    // Never cut in front of work already running, and never compete with a
+    // movie for disk and CPU — re-arm instead, so the change is still picked
+    // up once things go quiet.
+    if (_scanning || _metadataBatchRunning || _settings.playbackActive) {
+      _scheduleAutoScan();
+      return;
+    }
+    unawaited(scan());
+  }
+
+  /// [SettingsController] notifies once per second while screen time is
+  /// counting, so this must stay O(1) and only act on a real change.
+  void _handleSettingsChanged() {
+    if (_settings.autoScanEnabled == _autoScanEnabled) {
+      return;
+    }
+    _autoScanEnabled = _settings.autoScanEnabled;
+    _restartWatching();
   }
 
   /// Replaces the item list and invalidates every derived cache.
@@ -316,6 +393,7 @@ class LibraryController extends ChangeNotifier {
       _roots = snapshot.roots;
       _setItems(snapshot.items);
       _loading = false;
+      _restartWatching();
       notifyListeners();
     } catch (error) {
       _error = '读取媒体库失败：$error';
@@ -337,6 +415,7 @@ class LibraryController extends ChangeNotifier {
     await _store.saveRoots(updatedRoots);
 
     _roots = updatedRoots;
+    _restartWatching();
     notifyListeners();
   }
 
@@ -345,6 +424,7 @@ class LibraryController extends ChangeNotifier {
     await _store.saveRoots(updatedRoots);
 
     _roots = updatedRoots;
+    _restartWatching();
     notifyListeners();
   }
 

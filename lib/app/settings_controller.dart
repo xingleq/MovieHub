@@ -36,6 +36,7 @@ class SettingsController extends ChangeNotifier {
   var _audioPreference = 'zh';
   var _themeMode = 'light';
   var _launchAtStartup = false;
+  var _autoScanEnabled = true;
   var _watchLimitMinutes = 45;
   var _breakMinutes = 10;
   var _screenTimePasswordHash = '';
@@ -68,6 +69,12 @@ class SettingsController extends ChangeNotifier {
   String get audioPreference => _audioPreference;
   String get themeMode => _themeMode;
   bool get launchAtStartup => _launchAtStartup;
+  bool get autoScanEnabled => _autoScanEnabled;
+
+  /// Whether playback time is currently accumulating. Read by
+  /// [LibraryController] so an automatic rescan never competes with a movie
+  /// for disk and CPU.
+  bool get playbackActive => _playbackActiveSince != null;
   int get watchLimitMinutes => _watchLimitMinutes;
   int get breakMinutes => _breakMinutes;
   bool get hasScreenTimePassword => _screenTimePasswordHash.isNotEmpty;
@@ -213,6 +220,7 @@ class SettingsController extends ChangeNotifier {
       _audioPreference = settings.audioPreference;
       _themeMode = settings.themeMode;
       _launchAtStartup = settings.launchAtStartup;
+      _autoScanEnabled = settings.autoScanEnabled;
       _watchLimitMinutes = settings.watchLimitMinutes;
       _breakMinutes = settings.breakMinutes;
       _screenTimePasswordHash = settings.screenTimePasswordHash;
@@ -260,6 +268,7 @@ class SettingsController extends ChangeNotifier {
       audioPreference: _audioPreference,
       themeMode: _themeMode,
       launchAtStartup: _launchAtStartup,
+      autoScanEnabled: _autoScanEnabled,
       watchLimitMinutes: _watchLimitMinutes,
       breakMinutes: _breakMinutes,
       screenTimePasswordHash: _screenTimePasswordHash,
@@ -306,6 +315,17 @@ class SettingsController extends ChangeNotifier {
       return;
     }
     _themeMode = themeMode;
+    await _store.save(_current);
+    notifyListeners();
+  }
+
+  /// Toggles filesystem watching of the media roots. [LibraryController]
+  /// listens for this change and starts or stops its watcher accordingly.
+  Future<void> setAutoScanEnabled(bool enabled) async {
+    if (_autoScanEnabled == enabled) {
+      return;
+    }
+    _autoScanEnabled = enabled;
     await _store.save(_current);
     notifyListeners();
   }

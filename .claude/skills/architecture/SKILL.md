@@ -38,6 +38,14 @@ lib/
 | `playbackUriOf(path)` | 播放器实际打开的地址；必须廉价且同步，鉴权握手放在实现自身的生命周期里 |
 | `identityKeyOf(path)` | 源内路径身份键；大小写敏感源必须原样返回，大小写不敏感源可折叠大小写 |
 
+### 可选能力：WatchableMediaSource
+
+能廉价推送变化的源额外实现 `WatchableMediaSource.watchRoots(roots)`（`Stream<void>`，
+只承诺"值得重扫"，不带 payload）。后端没有变化推送的源（WebDAV/网盘轮询=全量列举）
+就别实现——调用方用 `is WatchableMediaSource` 判断并退回手动扫描，不要为了凑接口写空实现。
+`LibraryController` 只监听 `_scanner.source`，与 `scan()` 的单源形态保持一致；
+多源扫描落地时这里要一起改。
+
 ### 数据契约
 
 - `MediaSourceEntry` / `MediaSourceListing` 保持纯数据（String/int/DateTime/List），listing 会跨 isolate 传递。

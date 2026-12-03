@@ -31,7 +31,7 @@ class GachaCard {
     required this.defense,
     required this.skillName,
     required this.skillDescription,
-    required this.imageAsset,
+    required this.imagePath,
     required this.weight,
   });
 
@@ -43,8 +43,21 @@ class GachaCard {
   final int defense;
   final String skillName;
   final String skillDescription;
-  final String? imageAsset;
+  final String? imagePath;
   final int weight;
+
+  GachaCard withImagePath(String? path) => GachaCard(
+    id: id,
+    name: name,
+    series: series,
+    rarity: rarity,
+    attack: attack,
+    defense: defense,
+    skillName: skillName,
+    skillDescription: skillDescription,
+    imagePath: path,
+    weight: weight,
+  );
 }
 
 class OwnedGachaCard {

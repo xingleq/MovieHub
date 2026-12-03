@@ -8,6 +8,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../../app/settings_controller.dart';
 import '../../core/media/media_item.dart';
 import '../../core/system/platform_services.dart';
+import 'player_options_dialog.dart';
 
 class PlayerPage extends StatefulWidget {
   const PlayerPage({
@@ -17,7 +18,10 @@ class PlayerPage extends StatefulWidget {
     this.startAt,
     this.previousEpisodeOf,
     this.nextEpisodeOf,
+    this.episodesOf,
     this.onClose,
+    this.onPlaybackStarted,
+    this.gamepad = const Stream.empty(),
     required this.playbackUriOf,
     this.subtitlePreference = 'zh-hans',
     this.audioPreference = 'zh',
@@ -35,8 +39,11 @@ class PlayerPage extends StatefulWidget {
   /// button and auto-play-next on completion.
   final MediaItem? Function(MediaItem item)? previousEpisodeOf;
   final MediaItem? Function(MediaItem item)? nextEpisodeOf;
+  final List<MediaItem> Function(MediaItem item)? episodesOf;
 
   final VoidCallback? onClose;
+  final ValueChanged<MediaItem>? onPlaybackStarted;
+  final Stream<GamepadButton> gamepad;
 
   /// What the player actually opens for an item — resolved by the item's
   /// media source (local items play by file path; remote sources return
@@ -65,19 +72,23 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   late final Player _player;
   late final VideoController _controller;
+  final _videoKey = GlobalKey<VideoState>();
   late final StreamSubscription<Duration> _positionSubscription;
   late final StreamSubscription<Duration> _durationSubscription;
   late final StreamSubscription<Tracks> _tracksSubscription;
   late final StreamSubscription<bool> _playingSubscription;
   late final StreamSubscription<bool> _completedSubscription;
   late final StreamSubscription<String> _sessionSubscription;
+  late final StreamSubscription<GamepadButton> _gamepadSubscription;
   late final Timer _progressSaveTimer;
 
   late MediaItem _currentItem;
   var _lastPosition = Duration.zero;
   var _lastDuration = Duration.zero;
   String? _autoTracksAppliedFor;
+  MediaIdentity? _lastStartedIdentity;
   var _switchingEpisode = false;
+  var _optionsOpen = false;
 
   /// Progress is also checkpointed while playing (a crash or force-close
   /// otherwise loses the whole session); each save writes a single row.
@@ -117,6 +128,7 @@ class _PlayerPageState extends State<PlayerPage> {
             unawaited(_player.pause());
           }
         });
+    _gamepadSubscription = widget.gamepad.listen(_handleGamepad);
     widget.settings.addListener(_pauseForBreakIfNeeded);
     _progressSaveTimer = Timer.periodic(_progressSaveInterval, (_) {
       if (_player.state.playing && _lastDuration.inMilliseconds > 0) {
@@ -142,12 +154,209 @@ class _PlayerPageState extends State<PlayerPage> {
     unawaited(_playingSubscription.cancel());
     unawaited(_completedSubscription.cancel());
     unawaited(_sessionSubscription.cancel());
+    unawaited(_gamepadSubscription.cancel());
     widget.settings.removeListener(_pauseForBreakIfNeeded);
     unawaited(
       widget.onProgressChanged(_currentItem, _lastPosition, _lastDuration),
     );
     _player.dispose();
     super.dispose();
+  }
+
+  void _handleGamepad(GamepadButton button) {
+    if (_optionsOpen) {
+      return;
+    }
+    switch (button) {
+      case GamepadButton.a:
+        unawaited(_player.playOrPause());
+      case GamepadButton.left:
+        _seekBy(-10);
+      case GamepadButton.right:
+        _seekBy(10);
+      case GamepadButton.up:
+        _changeVolume(5);
+      case GamepadButton.down:
+        _changeVolume(-5);
+      case GamepadButton.leftBumper:
+        unawaited(_playPreviousManually());
+      case GamepadButton.rightBumper:
+        unawaited(_playNextManually());
+      case GamepadButton.x:
+        unawaited(_toggleFullscreen());
+      case GamepadButton.y:
+        unawaited(_withOptions(_pickEpisode));
+      case GamepadButton.menu:
+        unawaited(_withOptions(_openPlaybackOptions));
+      default:
+        break;
+    }
+  }
+
+  Future<void> _withOptions(Future<void> Function() open) async {
+    _optionsOpen = true;
+    try {
+      await open();
+    } finally {
+      _optionsOpen = false;
+    }
+  }
+
+  void _changeVolume(int offset) {
+    final volume = (_player.state.volume + offset).clamp(0, 100).toDouble();
+    unawaited(_player.setVolume(volume));
+  }
+
+  Future<void> _toggleFullscreen() async {
+    await _videoKey.currentState?.toggleFullscreen();
+  }
+
+  List<MediaItem> get _episodes =>
+      widget.episodesOf?.call(_currentItem) ?? const [];
+
+  Future<void> _pickEpisode() async {
+    final episodes = _episodes;
+    if (episodes.isEmpty) {
+      return;
+    }
+    final choice = await showPlayerOptions<MediaItem>(
+      context,
+      title: '选择剧集',
+      selected: episodes
+          .where((item) => item.identity == _currentItem.identity)
+          .firstOrNull,
+      options: [
+        for (final item in episodes)
+          PlayerOption(
+            item,
+            [
+              if (item.episodeLabel case final String label) label,
+              item.title,
+            ].join(' · '),
+          ),
+      ],
+    );
+    if (mounted && choice != null && choice.identity != _currentItem.identity) {
+      await _playEpisodeManually(choice);
+    }
+  }
+
+  Future<void> _openPlaybackOptions() async {
+    final action = await showPlayerOptions<_PlaybackOption>(
+      context,
+      title: '播放菜单',
+      options: [
+        PlayerOption(
+          _PlaybackOption.playPause,
+          _player.state.playing ? '暂停' : '继续播放',
+        ),
+        if (_episodes.isNotEmpty)
+          const PlayerOption(_PlaybackOption.episodes, '选集'),
+        if (_previousEpisode != null)
+          const PlayerOption(_PlaybackOption.previous, '上一集'),
+        if (_nextEpisode != null)
+          const PlayerOption(_PlaybackOption.next, '下一集'),
+        const PlayerOption(_PlaybackOption.volume, '音量'),
+        const PlayerOption(_PlaybackOption.speed, '倍速'),
+        const PlayerOption(_PlaybackOption.subtitle, '字幕'),
+        const PlayerOption(_PlaybackOption.audio, '音轨'),
+        const PlayerOption(_PlaybackOption.fullscreen, '切换全屏'),
+        if (PlatformServices.instance.paths.supportsScreenshots)
+          const PlayerOption(_PlaybackOption.screenshot, '保存截图'),
+        const PlayerOption(_PlaybackOption.close, '关闭视频'),
+      ],
+    );
+    if (!mounted || action == null) {
+      return;
+    }
+    switch (action) {
+      case _PlaybackOption.playPause:
+        await _player.playOrPause();
+      case _PlaybackOption.episodes:
+        await _pickEpisode();
+      case _PlaybackOption.previous:
+        await _playPreviousManually();
+      case _PlaybackOption.next:
+        await _playNextManually();
+      case _PlaybackOption.volume:
+        final current = _player.state.volume.round();
+        final values = {0, 25, 50, 75, 100, current}.toList()..sort();
+        final volume = await showPlayerOptions<int>(
+          context,
+          title: '音量',
+          options: [for (final value in values) PlayerOption(value, '$value%')],
+          selected: current,
+        );
+        if (mounted && volume != null) {
+          await _player.setVolume(volume.toDouble());
+        }
+      case _PlaybackOption.speed:
+        final rate = await showPlayerOptions<double>(
+          context,
+          title: '倍速',
+          options: [
+            for (final value in _RateButton.rates)
+              PlayerOption(value, value == 1 ? '正常速度' : '${value}x'),
+          ],
+          selected: _player.state.rate,
+        );
+        if (mounted && rate != null) {
+          await _player.setRate(rate);
+        }
+      case _PlaybackOption.subtitle:
+        final tracks = _subtitleTracks();
+        final subtitle = await showPlayerOptions<SubtitleTrack>(
+          context,
+          title: '字幕',
+          options: [
+            for (final (track, title) in tracks) PlayerOption(track, title),
+          ],
+          selected: tracks
+              .where((entry) => entry.$1.id == _player.state.track.subtitle.id)
+              .firstOrNull
+              ?.$1,
+        );
+        if (mounted && subtitle != null) {
+          await _player.setSubtitleTrack(subtitle);
+        }
+      case _PlaybackOption.audio:
+        final tracks = _audioTracks();
+        final audio = await showPlayerOptions<AudioTrack>(
+          context,
+          title: '音轨',
+          options: [
+            for (final (track, title) in tracks) PlayerOption(track, title),
+          ],
+          selected: tracks
+              .where((entry) => entry.$1.id == _player.state.track.audio.id)
+              .firstOrNull
+              ?.$1,
+        );
+        if (mounted && audio != null) {
+          await _player.setAudioTrack(audio);
+        }
+      case _PlaybackOption.fullscreen:
+        await _toggleFullscreen();
+      case _PlaybackOption.screenshot:
+        await _takeScreenshot();
+      case _PlaybackOption.close:
+        final video = _videoKey.currentState;
+        if (video != null && video.isFullscreen()) {
+          await video.exitFullscreen();
+        }
+        if (mounted) {
+          _closePlayer();
+        }
+    }
+  }
+
+  void _seekBy(int seconds) {
+    if (_lastDuration <= Duration.zero || _switchingEpisode) {
+      return;
+    }
+    final position = (_lastPosition + Duration(seconds: seconds)).inMilliseconds
+        .clamp(0, _lastDuration.inMilliseconds);
+    unawaited(_player.seek(Duration(milliseconds: position)));
   }
 
   void _pauseForBreakIfNeeded() {
@@ -158,6 +367,14 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _handlePlaybackStateChanged(bool playing) async {
     final allowed = await widget.settings.setPlaybackActive(playing);
+    if (mounted &&
+        playing &&
+        allowed &&
+        _player.state.playing &&
+        _lastStartedIdentity != _currentItem.identity) {
+      _lastStartedIdentity = _currentItem.identity;
+      widget.onPlaybackStarted?.call(_currentItem);
+    }
     if (!playing || allowed || !_player.state.playing) {
       return;
     }
@@ -292,32 +509,19 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   /// Manual skip: save the current position as-is, then switch.
-  Future<void> _playNextManually() async {
-    if (_switchingEpisode) {
-      return;
-    }
-    final next = _nextEpisode;
-    if (next == null) {
-      return;
-    }
-    unawaited(
-      widget.onProgressChanged(_currentItem, _lastPosition, _lastDuration),
-    );
-    await _switchTo(next);
-  }
+  Future<void> _playNextManually() => _playEpisodeManually(_nextEpisode);
 
-  Future<void> _playPreviousManually() async {
-    if (_switchingEpisode) {
-      return;
-    }
-    final previous = _previousEpisode;
-    if (previous == null) {
+  Future<void> _playPreviousManually() =>
+      _playEpisodeManually(_previousEpisode);
+
+  Future<void> _playEpisodeManually(MediaItem? episode) async {
+    if (_switchingEpisode || episode == null) {
       return;
     }
     unawaited(
       widget.onProgressChanged(_currentItem, _lastPosition, _lastDuration),
     );
-    await _switchTo(previous);
+    await _switchTo(episode);
   }
 
   Future<void> _switchTo(MediaItem next) async {
@@ -379,6 +583,23 @@ class _PlayerPageState extends State<PlayerPage> {
       unawaited(Navigator.of(context).maybePop());
     }
   }
+
+  List<(SubtitleTrack, String)> _subtitleTracks() => [
+    (SubtitleTrack.no(), '关闭字幕'),
+    for (final (index, track)
+        in _player.state.tracks.subtitle
+            .where((track) => track.id != 'auto' && track.id != 'no')
+            .indexed)
+      (track, _trackLabel(track.title, track.language, index)),
+  ];
+
+  List<(AudioTrack, String)> _audioTracks() => [
+    for (final (index, track)
+        in _player.state.tracks.audio
+            .where((track) => track.id != 'auto' && track.id != 'no')
+            .indexed)
+      (track, _trackLabel(track.title, track.language, index)),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -446,16 +667,7 @@ class _PlayerPageState extends State<PlayerPage> {
               _TrackMenuButton(
                 tooltip: '字幕',
                 icon: Icons.subtitles_outlined,
-                loadTracks: () => [
-                  (SubtitleTrack.no(), '关闭字幕'),
-                  for (final (index, track)
-                      in _player.state.tracks.subtitle
-                          .where(
-                            (track) => track.id != 'auto' && track.id != 'no',
-                          )
-                          .indexed)
-                    (track, _trackLabel(track.title, track.language, index)),
-                ],
+                loadTracks: _subtitleTracks,
                 isSelected: (track) =>
                     _player.state.track.subtitle.id ==
                     (track as SubtitleTrack).id,
@@ -465,15 +677,7 @@ class _PlayerPageState extends State<PlayerPage> {
               _TrackMenuButton(
                 tooltip: '音轨',
                 icon: Icons.graphic_eq,
-                loadTracks: () => [
-                  for (final (index, track)
-                      in _player.state.tracks.audio
-                          .where(
-                            (track) => track.id != 'auto' && track.id != 'no',
-                          )
-                          .indexed)
-                    (track, _trackLabel(track.title, track.language, index)),
-                ],
+                loadTracks: _audioTracks,
                 isSelected: (track) =>
                     _player.state.track.audio.id == (track as AudioTrack).id,
                 onSelected: (track) =>
@@ -500,6 +704,7 @@ class _PlayerPageState extends State<PlayerPage> {
           normal: controlsTheme,
           fullscreen: controlsTheme,
           child: Video(
+            key: _videoKey,
             controller: _controller,
             controls: MaterialDesktopVideoControls,
           ),
@@ -518,6 +723,20 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     return parts.join(' · ');
   }
+}
+
+enum _PlaybackOption {
+  playPause,
+  episodes,
+  previous,
+  next,
+  volume,
+  speed,
+  subtitle,
+  audio,
+  fullscreen,
+  screenshot,
+  close,
 }
 
 class _EpisodeNavigationButton extends StatelessWidget {
@@ -574,7 +793,7 @@ class _RateButton extends StatelessWidget {
 
   final Player player;
 
-  static const _rates = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+  static const rates = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
   @override
   Widget build(BuildContext context) {
@@ -585,7 +804,7 @@ class _RateButton extends StatelessWidget {
       onSelected: (rate) => player.setRate(rate),
       color: colors.surface,
       itemBuilder: (context) => [
-        for (final rate in _rates)
+        for (final rate in rates)
           PopupMenuItem(
             value: rate,
             child: Text(

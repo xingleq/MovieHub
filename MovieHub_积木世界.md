@@ -1,6 +1,6 @@
 # MovieHub 积木世界 UI 设计规范
 版本：1.0
-适用项目：MovieHub（Flutter / Dart，Windows 优先，兼容 Android TV）
+适用项目：MovieHub（Flutter / Dart，Windows 桌面及 HDMI 外接电视）
 设计目标：将儿童影视桌面应用统一为“积木玩具世界”视觉体系，兼顾儿童友好、电视端可读性、跨分辨率适配与后续 AI 协同开发。
 
 ---
@@ -16,7 +16,7 @@ MovieHub 是一款面向儿童与家庭使用的本地影视媒体中心，核�
 - 抽卡奖励
 - 家长控制与休息提醒
 - Windows 桌面端
-- 后续兼容 Android TV / 大屏电视端
+- Windows 通过 HDMI 连接大屏电视
 
 本规范只约束视觉与交互，不改变当前业务逻辑。
 
@@ -165,7 +165,7 @@ Logo 不建议用于所有页面大面积展示，只在：
 | 辅助文字 | 14–16 | 400 |
 | 小标签 | 12–14 | 600 |
 
-#### Android TV / 大屏
+#### HDMI 外接电视 / 大屏
 
 整体建议放大 15%–30%。
 
@@ -949,7 +949,7 @@ class AppColors {
 请为 MovieHub 儿童影视应用设计一个积木玩具世界风格的 UI。
 
 项目定位：
-儿童友好的本地影视媒体中心，Flutter / Dart 开发，Windows 优先，后续兼容 Android TV。
+儿童友好的本地影视媒体中心，使用 Flutter / Dart 开发，支持 Windows 显示器和 HDMI 外接电视。
 
 统一视觉：
 - 明亮积木风、玩具感、方块世界
@@ -984,12 +984,12 @@ class AppColors {
 3. 文字使用 Text，不使用图片文字。
 4. 页面使用响应式布局。
 5. 支持 Windows 鼠标 Hover。
-6. 支持键盘和 Android TV 遥控器 Focus。
+6. 支持键盘和 Xbox 手柄焦点导航。
 7. 组件需要提供 Default、Hover、Focus、Pressed、Disabled 状态。
 8. 海报保持 2:3 比例。
 9. 使用统一的颜色、间距、圆角和阴影 Token。
 10. 不在页面中散落硬编码颜色和尺寸。
-11. Windows 窗口按钮独立组件，Android 平台隐藏。
+11. Windows 窗口按钮使用独立组件。
 12. 代码应拆分成可复用组件。
 13. 不新增与 UI 无关的业务功能。
 14. 不修改数据库、TMDB、播放器和刮削逻辑。
@@ -1153,7 +1153,7 @@ arcade font
 - Embedding
 - Redistribution
 - Modification
-- 是否允许打包进桌面软件或 APK
+- 是否允许随 Windows 桌面软件打包
 
 优先选择：
 
@@ -1342,7 +1342,7 @@ const TextStyle(
 - [ ] 标点和数字是否风格一致
 - [ ] 字号是否清晰
 - [ ] Windows 缩放后是否模糊
-- [ ] Android TV 上是否可读
+- [ ] HDMI 外接电视上是否可读
 - [ ] 是否检查了字体许可证
 - [ ] 是否保存许可证文件
 - [ ] 是否避免把文字转成图片

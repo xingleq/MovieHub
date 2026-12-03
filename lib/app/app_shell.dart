@@ -5,6 +5,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/games/local_game.dart';
 import '../core/media/media_group.dart';
 import '../core/media/media_item.dart';
 import '../core/system/platform_services.dart';
@@ -15,13 +16,18 @@ import '../ui/detail/media_detail_view.dart';
 import '../ui/detail/series_detail_view.dart';
 import '../ui/pages/catalog_page.dart';
 import '../ui/pages/gacha_page.dart';
+import '../ui/pages/games_page.dart';
 import '../ui/pages/home_page.dart';
 import '../ui/pages/home/widgets/lego_nav_bar.dart';
 import '../ui/pages/settings_page.dart';
 import '../ui/player/player_page.dart';
+import '../ui/widgets/gamepad_actions.dart';
+import '../ui/widgets/gamepad_keyboard.dart';
 import '../ui/widgets/manual_match_dialog.dart';
 import '../ui/widgets/window_control_buttons.dart';
 import 'app_section.dart';
+import 'gacha_packs_controller.dart';
+import 'game_library_controller.dart';
 import 'library_controller.dart';
 import 'library_scope.dart';
 import 'settings_controller.dart';
@@ -43,6 +49,29 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   late final LibraryController _library;
   late final SettingsController _settings;
+  late final _gachaPacks = GachaPacksController();
+  late final _games = GameLibraryController();
+  final _sectionFocus = {
+    for (final section in AppSection.values)
+      section: FocusScopeNode(
+        debugLabel: section.name,
+        directionalTraversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+      ),
+  };
+  final _navigationFocus = FocusScopeNode(
+    debugLabel: 'top navigation',
+    directionalTraversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+  );
+  final _detailFocus = FocusScopeNode(
+    debugLabel: 'media details',
+    directionalTraversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+  );
+  final _playerGamepad = StreamController<GamepadButton>.broadcast(sync: true);
+  late final StreamSubscription<GamepadButton> _gamepadSubscription;
+  FocusNode? _focusBeforeDetail;
+  FocusNode? _focusBeforePlayer;
+  FocusNode? _focusBeforeGame;
+  FocusHighlightStrategy? _previousHighlightStrategy;
   var _section = AppSection.home;
   MediaIdentity? _detailIdentity;
   String? _detailSeriesKey;
@@ -50,6 +79,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   Duration? _playerStartAt;
   var _playerToken = 0;
   var _searchQuery = '';
+  var _settingsOpenGames = false;
+  var _hadGameSession = false;
+  var _textEntryOpen = false;
 
   @override
   void initState() {
@@ -57,18 +89,46 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _library = widget.library;
     _settings = widget.settings;
+    _games.addListener(_onGameStateChanged);
+    _gamepadSubscription = PlatformServices.instance.gamepad.presses.listen(
+      _handleGamepad,
+    );
+    unawaited(_gachaPacks.load());
     unawaited(PlatformServices.instance.cursor.setPixelStyleEnabled(true));
     unawaited(_loadControllers());
   }
 
   Future<void> _loadControllers() async {
     await _settings.load();
+    if (!mounted) {
+      return;
+    }
+    await _games.load();
+    if (!mounted) {
+      return;
+    }
+    if (_section == AppSection.home &&
+        _games.preferences.openGames &&
+        _settings.isSectionVisible(AppSection.games)) {
+      _goToSection(AppSection.games);
+    }
     await _library.load();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_gamepadSubscription.cancel());
+    unawaited(_playerGamepad.close());
+    _restorePointerHighlights();
+    _detailFocus.dispose();
+    _navigationFocus.dispose();
+    for (final node in _sectionFocus.values) {
+      node.dispose();
+    }
+    _gachaPacks.dispose();
+    _games.removeListener(_onGameStateChanged);
+    _games.dispose();
     unawaited(PlatformServices.instance.cursor.setPixelStyleEnabled(false));
     super.dispose();
   }
@@ -80,7 +140,240 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
-  void _goToSection(AppSection section) {
+  AppSection get _selectedSection =>
+      _settings.isSectionVisible(_section) ? _section : AppSection.home;
+
+  bool get _hasDetail => _detailIdentity != null || _detailSeriesKey != null;
+
+  void _handleGamepad(GamepadButton button) {
+    if (!mounted) {
+      return;
+    }
+    if (_games.playing) {
+      if (button == GamepadButton.a) {
+        unawaited(_games.activateGame());
+      }
+      return;
+    }
+    final focusManager = FocusManager.instance;
+    _previousHighlightStrategy ??= focusManager.highlightStrategy;
+    focusManager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+
+    if (_settings.showBreakOverlay) {
+      if (button == GamepadButton.a || button == GamepadButton.b) {
+        _settings.dismissBreakOverlay();
+      }
+      return;
+    }
+
+    final navigator = Navigator.of(context);
+    final focus = focusManager.primaryFocus;
+    final focusedContext = focus?.context;
+    final popupOpen =
+        focusedContext != null &&
+        focusedContext.mounted &&
+        ModalRoute.of(focusedContext) is PopupRoute<dynamic>;
+    if (navigator.canPop() && (_playerItem == null || popupOpen)) {
+      if (button == GamepadButton.b) {
+        if (!_invokeFocused(focusedContext, const GamepadBackIntent())) {
+          unawaited(navigator.maybePop());
+        }
+      } else {
+        _navigateFocusedWidget(button, focus);
+      }
+      return;
+    }
+
+    if (_playerItem != null) {
+      if (button == GamepadButton.b && navigator.canPop()) {
+        unawaited(navigator.maybePop());
+      } else if (button == GamepadButton.b) {
+        _closePlayer();
+      } else {
+        _playerGamepad.add(button);
+      }
+      return;
+    }
+
+    switch (button) {
+      case GamepadButton.leftBumper:
+      case GamepadButton.rightBumper:
+        final next = AppSectionPresentation.step(
+          _settings.visibleSections,
+          _selectedSection,
+          button == GamepadButton.leftBumper ? -1 : 1,
+        );
+        unawaited(_requestSection(next));
+      case GamepadButton.b:
+        if (!_invokeFocused(focusedContext, const GamepadBackIntent())) {
+          _handleBack();
+        }
+      case GamepadButton.menu:
+        unawaited(_openAppMenu());
+      case GamepadButton.up:
+      case GamepadButton.down:
+      case GamepadButton.left:
+      case GamepadButton.right:
+      case GamepadButton.a:
+      case GamepadButton.x:
+      case GamepadButton.y:
+        if (focus == null || focus is FocusScopeNode) {
+          _focusContent();
+        } else {
+          _navigateFocusedWidget(button, focus);
+        }
+    }
+  }
+
+  void _navigateFocusedWidget(GamepadButton button, FocusNode? focus) {
+    final focusedContext = focus?.context;
+    if (focus == null || focusedContext == null || !focusedContext.mounted) {
+      return;
+    }
+    final direction = switch (button) {
+      GamepadButton.up => TraversalDirection.up,
+      GamepadButton.down => TraversalDirection.down,
+      GamepadButton.left => TraversalDirection.left,
+      GamepadButton.right => TraversalDirection.right,
+      _ => null,
+    };
+    if (direction != null) {
+      if (focus is FocusScopeNode) {
+        focus.traversalDescendants.firstOrNull?.requestFocus();
+      } else {
+        focus.focusInDirection(direction);
+      }
+    } else if (button == GamepadButton.x) {
+      Actions.maybeInvoke(focusedContext, const GamepadDetailsIntent());
+    } else if (button == GamepadButton.y) {
+      Actions.maybeInvoke(focusedContext, const GamepadSubmitIntent());
+    } else if (button == GamepadButton.leftBumper ||
+        button == GamepadButton.rightBumper) {
+      Actions.maybeInvoke(
+        focusedContext,
+        GamepadCaretIntent(button == GamepadButton.leftBumper ? -1 : 1),
+      );
+    } else if (button == GamepadButton.a) {
+      if (focus is FocusScopeNode) {
+        focus.traversalDescendants.firstOrNull?.requestFocus();
+        return;
+      }
+      final editor = gamepadEditorOf(focus);
+      if (editor != null) {
+        unawaited(_editText(editor));
+      } else if (!_invokeFocused(
+        focusedContext,
+        const GamepadPrimaryIntent(),
+      )) {
+        Actions.maybeInvoke(focusedContext, const ActivateIntent());
+      }
+    }
+  }
+
+  bool _invokeFocused<T extends Intent>(BuildContext? context, T intent) {
+    if (context == null ||
+        !context.mounted ||
+        Actions.maybeFind<T>(context, intent: intent) == null) {
+      return false;
+    }
+    Actions.maybeInvoke(context, intent);
+    return true;
+  }
+
+  Future<void> _editText(EditableTextState editor) async {
+    if (_textEntryOpen) {
+      return;
+    }
+    _textEntryOpen = true;
+    try {
+      await editWithGamepad(context, editor);
+    } finally {
+      _textEntryOpen = false;
+    }
+  }
+
+  Future<void> _openAppMenu() async {
+    final window = PlatformServices.instance.windowControls;
+    final action = await showDialog<_AppMenuAction>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('MovieHub 菜单'),
+        children: [
+          for (final (action, label) in [
+            (_AppMenuAction.home, '返回首页'),
+            (_AppMenuAction.settings, '打开设置'),
+            if (window.isSupported) ...[
+              (_AppMenuAction.maximize, '切换窗口最大化'),
+              (_AppMenuAction.close, '退出 MovieHub'),
+            ],
+          ])
+            ListTile(
+              autofocus: action == _AppMenuAction.home,
+              onTap: () => Navigator.pop(context, action),
+              title: Text(label),
+            ),
+        ],
+      ),
+    );
+    if (!mounted) {
+      return;
+    }
+    switch (action) {
+      case _AppMenuAction.home:
+        _goToSection(AppSection.home);
+      case _AppMenuAction.settings:
+        await _requestSection(AppSection.settings);
+      case _AppMenuAction.maximize:
+        await window.toggleMaximize();
+      case _AppMenuAction.close:
+        await window.close();
+      case null:
+        break;
+    }
+  }
+
+  void _restorePointerHighlights() {
+    if (_previousHighlightStrategy case final FocusHighlightStrategy previous) {
+      FocusManager.instance.highlightStrategy = previous;
+      _previousHighlightStrategy = null;
+    }
+  }
+
+  void _focusContent({FocusNode? preferred}) {
+    if (_previousHighlightStrategy == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      if (preferred?.context?.mounted == true && preferred!.canRequestFocus) {
+        preferred.requestFocus();
+        return;
+      }
+      final scope = _hasDetail
+          ? _detailFocus
+          : _sectionFocus[_selectedSection]!;
+      final target =
+          scope.focusedChild ??
+          scope.traversalDescendants.firstOrNull ??
+          _navigationFocus.traversalDescendants.firstOrNull;
+      target?.requestFocus();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _handleBack() {
+    if (_playerItem != null) {
+      _closePlayer();
+    } else if (_hasDetail) {
+      _closeDetail();
+    } else if (_selectedSection != AppSection.home) {
+      _goToSection(AppSection.home);
+    }
+  }
+
+  void _goToSection(AppSection section, {bool gameSettings = false}) {
     if (_section == AppSection.settings && section != AppSection.settings) {
       _settings.lockSettings();
     }
@@ -88,16 +381,26 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _section = section;
       _detailIdentity = null;
       _detailSeriesKey = null;
+      _searchQuery = '';
+      _settingsOpenGames = gameSettings;
     });
+    _focusBeforeDetail = null;
+    _focusContent();
   }
 
-  Future<void> _requestSection(AppSection section) async {
+  Future<void> _requestSection(
+    AppSection section, {
+    bool gameSettings = false,
+  }) async {
+    if (!_settings.isSectionVisible(section)) {
+      return;
+    }
     if (section != AppSection.settings) {
       _goToSection(section);
       return;
     }
     if (_settings.settingsUnlocked) {
-      _goToSection(section);
+      _goToSection(section, gameSettings: gameSettings);
       return;
     }
 
@@ -111,7 +414,57 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (granted != true || !mounted) {
       return;
     }
-    _goToSection(AppSection.settings);
+    _goToSection(AppSection.settings, gameSettings: gameSettings);
+  }
+
+  void _openGameSettings() {
+    unawaited(_requestSection(AppSection.settings, gameSettings: true));
+  }
+
+  void _onGameStateChanged() {
+    final playing = _games.playing;
+    if (_hadGameSession && !playing) {
+      _focusContent(preferred: _focusBeforeGame);
+      _focusBeforeGame = null;
+    }
+    _hadGameSession = playing;
+  }
+
+  void _playGame(LocalGame game, {FocusNode? preferred}) {
+    if (_games.playing || _playerItem != null) {
+      return;
+    }
+    _focusBeforeGame = preferred ?? FocusManager.instance.primaryFocus;
+    final tokens = AppTokens.of(context);
+    unawaited(
+      _games.launch(
+        game,
+        colors: GameCountdownColors(
+          tokens.surface.toARGB32() & 0xFFFFFF,
+          tokens.textPrimary.toARGB32() & 0xFFFFFF,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openGameDetails(LocalGame game) async {
+    final focus = FocusManager.instance.primaryFocus;
+    final action = await showDialog<GameDetailsAction>(
+      context: context,
+      builder: (context) => GameDetailsDialog(game: game),
+    );
+    if (!mounted) {
+      return;
+    }
+    switch (action) {
+      case GameDetailsAction.play:
+        _playGame(game, preferred: focus);
+      case GameDetailsAction.favorite:
+        _games.toggleFavorite(game);
+        _focusContent(preferred: focus);
+      case null:
+        _focusContent(preferred: focus);
+    }
   }
 
   List<MediaGroup> get _searchResults {
@@ -135,6 +488,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _openEntry(MediaGroup group) {
+    _focusBeforeDetail = FocusManager.instance.primaryFocus;
     setState(() {
       if (group.isSeries) {
         _detailSeriesKey = group.key;
@@ -144,10 +498,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         _detailSeriesKey = null;
       }
     });
+    _focusContent();
   }
 
   /// Opens detail for a single item; episodes route to their series view.
   void _openItem(MediaItem item) {
+    _focusBeforeDetail = FocusManager.instance.primaryFocus;
     final seriesTitle = item.seriesTitle;
     setState(() {
       if (item.isEpisode && seriesTitle != null && seriesTitle.isNotEmpty) {
@@ -158,6 +514,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         _detailSeriesKey = null;
       }
     });
+    _focusContent();
   }
 
   void _closeDetail() {
@@ -165,6 +522,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _detailIdentity = null;
       _detailSeriesKey = null;
     });
+    _focusContent(preferred: _focusBeforeDetail);
+    _focusBeforeDetail = null;
   }
 
   void _playEntry(MediaGroup group) {
@@ -172,6 +531,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   Future<void> _openPlayer(MediaItem item) async {
+    if (_games.playing) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('请先退出正在运行的游戏。')));
+      return;
+    }
     final allowed = await _settings.startViewingSession();
     if (!mounted) {
       return;
@@ -196,6 +561,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         ? Duration(milliseconds: item.playbackPositionMs)
         : null;
 
+    _focusBeforePlayer = FocusManager.instance.primaryFocus;
     setState(() {
       _playerItem = item;
       _playerStartAt = startAt;
@@ -210,6 +576,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _playerStartAt = null;
       _playerToken++;
     });
+    _focusContent(preferred: _focusBeforePlayer);
+    _focusBeforePlayer = null;
     unawaited(PlatformServices.instance.cursor.setPixelStyleEnabled(true));
   }
 
@@ -324,13 +692,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         actions: {
           _ShellBackIntent: CallbackAction<_ShellBackIntent>(
             onInvoke: (_) {
-              if (_playerItem != null) {
-                _closePlayer();
-              } else if (_detailIdentity != null || _detailSeriesKey != null) {
-                _closeDetail();
-              } else if (_section != AppSection.home) {
-                _goToSection(AppSection.home);
-              }
+              _handleBack();
               return null;
             },
           ),
@@ -341,70 +703,86 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             controller: _settings,
             child: Scaffold(
               body: ListenableBuilder(
-                listenable: Listenable.merge([_library, _settings]),
+                listenable: Listenable.merge([_library, _settings, _games]),
                 builder: (context, _) {
                   final wallpaperPath = _settings.backgroundImagePath;
                   final hasReadableWallpaper =
                       wallpaperPath.isNotEmpty &&
                       File(wallpaperPath).existsSync();
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      const _DefaultBackgroundLayer(),
-                      if (hasReadableWallpaper)
-                        _WallpaperLayer(path: wallpaperPath),
-                      Padding(
-                        padding:
-                            _section == AppSection.home ||
-                                _detailIdentity != null ||
-                                _detailSeriesKey != null
-                            ? EdgeInsets.zero
-                            : const EdgeInsets.only(top: 88),
-                        child: _buildContent(),
-                      ),
-                      Positioned(
-                        top: AppSpacing.md,
-                        left: AppSpacing.xl,
-                        // Keeps clear of the window buttons where they exist.
-                        right: windowControlsSupported ? 150 : AppSpacing.xl,
-                        child: LegoNavBar(
-                          selected: _section,
-                          onSelected: (section) {
-                            unawaited(_requestSection(section));
-                          },
-                          searchResults: _searchResults,
-                          onSearch: (query) {
-                            setState(() => _searchQuery = query);
-                          },
-                          onOpenResult: _openEntry,
+                  return Listener(
+                    onPointerDown: (_) => _restorePointerHighlights(),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        const _DefaultBackgroundLayer(),
+                        if (hasReadableWallpaper)
+                          _WallpaperLayer(path: wallpaperPath),
+                        Padding(
+                          padding:
+                              _selectedSection == AppSection.home ||
+                                  _detailIdentity != null ||
+                                  _detailSeriesKey != null
+                              ? EdgeInsets.zero
+                              : const EdgeInsets.only(top: 88),
+                          child: ExcludeFocus(
+                            excluding: _playerItem != null,
+                            child: _buildContent(),
+                          ),
                         ),
-                      ),
-                      if (windowControlsSupported)
-                        const Positioned(
+                        Positioned(
                           top: AppSpacing.md,
-                          right: AppSpacing.sm,
-                          height: 58,
-                          child: WindowControlButtons(),
-                        ),
-                      if (_playerItem case final MediaItem item)
-                        _PlayerOverlay(
-                          key: ValueKey(
-                            'player:$_playerToken:${item.sourceId}:${item.path}',
-                          ),
-                          child: PlayerPage(
-                            item: item,
-                            startAt: _playerStartAt,
-                            previousEpisodeOf: _library.previousEpisodeOf,
-                            nextEpisodeOf: _library.nextEpisodeOf,
-                            playbackUriOf: _library.playbackUriOf,
-                            subtitlePreference: _settings.subtitlePreference,
-                            audioPreference: _settings.audioPreference,
-                            settings: _settings,
-                            onClose: _closePlayer,
-                            onProgressChanged: _library.savePlaybackProgress,
+                          left: AppSpacing.xl,
+                          // Keeps clear of the window buttons where they exist.
+                          right: windowControlsSupported ? 150 : AppSpacing.xl,
+                          child: FocusScope(
+                            node: _navigationFocus,
+                            descendantsAreFocusable: _playerItem == null,
+                            child: LegoNavBar(
+                              selected: _selectedSection,
+                              sections: _settings.visibleSections,
+                              onSelected: (section) {
+                                unawaited(_requestSection(section));
+                              },
+                              searchResults: _searchResults,
+                              onSearch: (query) {
+                                setState(() => _searchQuery = query);
+                              },
+                              onOpenResult: _openEntry,
+                            ),
                           ),
                         ),
-                    ],
+                        if (windowControlsSupported)
+                          const Positioned(
+                            top: AppSpacing.md,
+                            right: AppSpacing.sm,
+                            height: 58,
+                            child: WindowControlButtons(),
+                          ),
+                        if (_playerItem case final MediaItem item)
+                          _PlayerOverlay(
+                            key: ValueKey(
+                              'player:$_playerToken:${item.sourceId}:${item.path}',
+                            ),
+                            child: PlayerPage(
+                              item: item,
+                              startAt: _playerStartAt,
+                              previousEpisodeOf: _library.previousEpisodeOf,
+                              nextEpisodeOf: _library.nextEpisodeOf,
+                              episodesOf: _library.episodesOf,
+                              playbackUriOf: _library.playbackUriOf,
+                              subtitlePreference: _settings.subtitlePreference,
+                              audioPreference: _settings.audioPreference,
+                              settings: _settings,
+                              gamepad: _playerGamepad.stream,
+                              onClose: _closePlayer,
+                              onProgressChanged: _library.savePlaybackProgress,
+                              onPlaybackStarted: (item) => unawaited(
+                                _library.recordPlaybackStarted(item),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   );
                 },
               ),
@@ -421,6 +799,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
 
     final busy = _library.scanning || _library.metadataBatchRunning;
+    final detail = _buildDetail();
 
     return Column(
       children: [
@@ -433,33 +812,53 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 : null,
           ),
         Expanded(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 320),
-            reverseDuration: const Duration(milliseconds: 180),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) {
-              return FadeTransition(
-                opacity: animation,
-                child: ScaleTransition(
-                  scale: Tween<double>(begin: 0.96, end: 1).animate(
-                    CurvedAnimation(
-                      parent: animation,
-                      curve: Curves.easeOutCubic,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Offstage(
+                offstage: detail != null,
+                child: ExcludeFocus(
+                  excluding: detail != null,
+                  child: _buildSections(),
+                ),
+              ),
+              FocusScope(
+                node: _detailFocus,
+                canRequestFocus: detail != null,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 320),
+                  reverseDuration: const Duration(milliseconds: 180),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  layoutBuilder: (current, previous) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      for (final child in previous)
+                        ExcludeFocus(child: IgnorePointer(child: child)),
+                      ?current,
+                    ],
+                  ),
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: ScaleTransition(
+                      scale: Tween<double>(
+                        begin: 0.96,
+                        end: 1,
+                      ).animate(animation),
+                      child: child,
                     ),
                   ),
-                  child: child,
+                  child: detail,
                 ),
-              );
-            },
-            child: _buildDetailOrSections(),
+              ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _buildDetailOrSections() {
+  Widget? _buildDetail() {
     final seriesKey = _detailSeriesKey;
     if (seriesKey != null) {
       final group = _findSeriesGroup(seriesKey);
@@ -525,19 +924,24 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       );
     }
 
-    return KeyedSubtree(
-      key: const ValueKey('sections'),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          for (final (index, page) in _sectionPages().indexed)
-            _AnimatedSection(
-              key: ValueKey('section:$index'),
-              active: _section.index == index,
-              child: page,
+    return null;
+  }
+
+  Widget _buildSections() {
+    final pages = _sectionPages();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final section in _settings.visibleSections)
+          _AnimatedSection(
+            key: ValueKey(section),
+            active: _selectedSection == section,
+            child: FocusScope(
+              node: _sectionFocus[section],
+              child: pages[section]!,
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 
@@ -561,38 +965,52 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     return null;
   }
 
-  List<Widget> _sectionPages() {
-    return [
-      HomePage(
+  Map<AppSection, Widget> _sectionPages() {
+    return {
+      AppSection.home: HomePage(
         onOpenItem: _openItem,
         onPlayItem: (item) => unawaited(_openPlayer(item)),
         onGoToSettings: () {
           unawaited(_requestSection(AppSection.settings));
         },
+        games: _games.visibleGames.where((game) => game.canLaunch).toList(),
+        onPlayGame: _playGame,
+        onOpenGame: (game) => unawaited(_openGameDetails(game)),
+        gameMessage: _games.error ?? _games.notice,
+        gameMessageIsError: _games.error != null,
+        onCloseGameMessage: _games.error != null
+            ? _games.clearError
+            : _games.clearNotice,
       ),
-      CatalogPage(
+      AppSection.games: GamesPage(
+        games: _games,
+        onManage: _openGameSettings,
+        onPlay: _playGame,
+        onDetails: (game) => unawaited(_openGameDetails(game)),
+      ),
+      AppSection.anime: CatalogPage(
         title: '动画乐园',
         groupFilter: isAnimeGroup,
         emptyMessage: '匹配 TMDB 后，动画片会自动住进这里哦。',
         onOpenEntry: _openEntry,
         onPlayEntry: _playEntry,
       ),
-      CatalogPage(
+      AppSection.movies: CatalogPage(
         title: '电影',
         groupFilter: isMovieGroup,
         emptyMessage: '扫描并匹配 TMDB 后，电影会出现在这里。',
         onOpenEntry: _openEntry,
         onPlayEntry: _playEntry,
       ),
-      CatalogPage(
+      AppSection.tv: CatalogPage(
         title: '电视剧',
         groupFilter: isTvGroup,
         emptyMessage: '识别到季集信息或匹配为剧集的影片会出现在这里。',
         onOpenEntry: _openEntry,
         onPlayEntry: _playEntry,
       ),
-      const GachaPage(),
-      CatalogPage(
+      AppSection.gacha: GachaPage(packs: _gachaPacks),
+      AppSection.favorites: CatalogPage(
         title: '我的收藏',
         groupFilter: isFavoriteGroup,
         emptyMessage: '在详情页点击收藏，影片会出现在这里。',
@@ -603,14 +1021,21 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       // flows top-down from the shell's ListenableBuilder. A const child is
       // identical across builds and Flutter would skip its whole subtree —
       // the settings page would freeze until a tab switch forces a rebuild.
-      SettingsPage(),
-    ];
+      AppSection.settings: SettingsPage(
+        key: ValueKey(_settingsOpenGames),
+        gachaPacks: _gachaPacks,
+        games: _games,
+        openGameSettings: _settingsOpenGames,
+      ),
+    };
   }
 }
 
 class _ShellBackIntent extends Intent {
   const _ShellBackIntent();
 }
+
+enum _AppMenuAction { home, settings, maximize, close }
 
 class _CreateSettingsPasswordDialog extends StatefulWidget {
   const _CreateSettingsPasswordDialog({required this.settings});

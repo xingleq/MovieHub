@@ -1,13 +1,20 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moviehub/app/game_library_controller.dart';
 import 'package:moviehub/app/library_controller.dart';
 import 'package:moviehub/app/library_scope.dart';
 import 'package:moviehub/app/settings_controller.dart';
 import 'package:moviehub/app/settings_scope.dart';
+import 'package:moviehub/core/games/game_library_store.dart';
 import 'package:moviehub/core/media/media_item.dart';
 import 'package:moviehub/core/media/media_library_store.dart';
+import 'package:moviehub/core/system/platform_services.dart';
 import 'package:moviehub/theme/app_theme.dart';
 import 'package:moviehub/ui/pages/settings_page.dart';
+import 'package:moviehub/ui/widgets/settings_action_row.dart';
 
 class _MemoryLibraryStore implements MediaLibraryStorage {
   @override
@@ -24,7 +31,13 @@ class _MemoryLibraryStore implements MediaLibraryStorage {
 }
 
 void main() {
-  testWidgets('设置页宽屏双列、窄屏单列，不再使用分页标签', (tester) async {
+  testWidgets('宽窄屏均逐行排列目录，方向键可以切换焦点并设置不限时间', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('moviehub-settings-');
+    final gameStore = GameLibraryStore(storageDirectory: directory);
+    final games = GameLibraryController(
+      store: gameStore,
+      launcher: const UnsupportedGameLauncher(),
+    );
     final settings = SettingsController();
     final library = LibraryController(
       settings: settings,
@@ -33,6 +46,8 @@ void main() {
     addTearDown(() {
       library.dispose();
       settings.dispose();
+      games.dispose();
+      directory.deleteSync(recursive: true);
     });
     await library.load();
 
@@ -46,7 +61,10 @@ void main() {
               controller: library,
               child: SettingsScope(
                 controller: settings,
-                child: const SettingsPage(),
+                child: ListenableBuilder(
+                  listenable: games,
+                  builder: (context, _) => SettingsPage(games: games),
+                ),
               ),
             ),
           ),
@@ -56,36 +74,50 @@ void main() {
     }
 
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await pumpAt(const Size(1280, 900));
+    final films = find.widgetWithText(SettingsActionRow, '影视目录');
+    final gamesDirectory = find.widgetWithText(SettingsActionRow, '游戏目录');
+    for (final size in [const Size(1440, 900), const Size(760, 600)]) {
+      await pumpAt(size);
+      expect(find.byType(TabBar), findsNothing);
+      expect(find.text('内容目录'), findsOneWidget);
+      expect(find.text('游戏管理'), findsNothing);
+      expect(tester.getTopLeft(films).dx, tester.getTopLeft(gamesDirectory).dx);
+      expect(
+        tester.getBottomLeft(films).dy,
+        lessThanOrEqualTo(tester.getTopLeft(gamesDirectory).dy),
+      );
+      expect(tester.getSize(films).width, tester.getSize(gamesDirectory).width);
+    }
 
-    expect(find.byType(TabBar), findsNothing);
-    expect(find.byKey(const ValueKey('settings-card-flow')), findsOneWidget);
-    expect(find.text('媒体库'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('settings-two-column-grid')),
-      findsWidgets,
-    );
-    expect(find.byKey(const ValueKey('settings-single-column')), findsNothing);
-    expect(find.text('添加目录'), findsOneWidget);
-    final firstAction = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, '添加目录'),
-    );
-    expect(firstAction.autofocus, isTrue);
-    final libraryTop = tester.getTopLeft(find.text('影视目录')).dy;
-
-    await tester.tap(find.text('关于'));
+    expect(tester.widget<SettingsActionRow>(films).autofocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('添加影视目录'), findsOneWidget);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator.pop();
     await tester.pumpAndSettle();
 
-    final aboutTop = tester.getTopLeft(find.text('MovieHub')).dy;
-    expect(aboutTop, closeTo(libraryTop, 1));
-
-    await pumpAt(const Size(760, 900));
-
-    expect(find.byKey(const ValueKey('settings-single-column')), findsWidgets);
-    expect(
-      find.byKey(const ValueKey('settings-two-column-grid')),
-      findsNothing,
-    );
+    await tester.tap(find.text('播放与时长'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('按轮计时'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(gameStore.loadPreferences().unlimitedPlay, isTrue);
+    expect(find.text('每轮游玩时长'), findsNothing);
+    await tester.tap(find.text('游戏时长限制'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('按轮计时'));
+    await tester.pumpAndSettle();
+    expect(gameStore.loadPreferences().unlimitedPlay, isFalse);
+    expect(find.text('每轮游玩时长'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

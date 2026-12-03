@@ -7,7 +7,9 @@
 
 #include <memory>
 
+#include "game_process.h"
 #include "win32_window.h"
+#include "xbox_gamepad.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -43,6 +45,12 @@ class FlutterWindow : public Win32Window {
   // App-local pixel cursors. These never replace the user's system cursors.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       cursor_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      gamepad_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      games_channel_;
+  GameProcess game_process_;
+  XboxGamepad gamepad_;
   HCURSOR pixel_pickaxe_cursor_ = nullptr;
   bool pixel_cursor_enabled_ = false;
 

@@ -1,0 +1,99 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:moviehub/core/games/game_library_store.dart';
+import 'package:moviehub/core/games/game_scanner.dart';
+import 'package:moviehub/core/games/local_game.dart';
+import 'package:path/path.dart' as p;
+
+void main() {
+  late Directory directory;
+  late GameLibraryStore store;
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('moviehub-games-');
+    store = GameLibraryStore(storageDirectory: directory);
+  });
+
+  tearDown(() async {
+    store.dispose();
+    await directory.delete(recursive: true);
+  });
+
+  test('同一个子目录的候选 EXE 归为一款游戏，确认记录随换盘保留', () async {
+    final oldRoot = Directory(p.join(directory.path, 'old'));
+    final setup = File(p.join(oldRoot.path, '游戏甲', 'Bin', '启动.EXE'));
+    await setup.create(recursive: true);
+    await File(p.join(oldRoot.path, '游戏甲', 'uninstall.exe')).create();
+    await File(p.join(oldRoot.path, '忽略.exe')).create();
+    const scanner = GameScanner();
+    final game = (await scanner.scan(oldRoot.path)).games.single;
+    expect(game.executables.length, 2);
+    final executable = p.join('Bin', '启动.EXE');
+    store.setExecutable(game.id, executable);
+    store.setFamilyAllowed(game.id, true);
+    store.recordLaunch(game.id, DateTime(2026, 12, 3));
+
+    final newRoot = await oldRoot.rename(p.join(directory.path, 'new'));
+    final moved = (await scanner.scan(newRoot.path)).games.single;
+    final entry = LocalGame(moved, store.loadRecords()[moved.id]!);
+    expect(entry.visibleToFamily, isTrue);
+    expect(
+      await scanner.checkedExecutable(entry, newRoot.path),
+      endsWith(executable),
+    );
+    expect(entry.record.lastPlayedAt, DateTime(2026, 12, 3));
+    store.setExecutable(game.id, 'uninstall.exe');
+    expect(store.loadRecords()[moved.id]!.familyAllowed, isFalse);
+  });
+
+  test('切游戏、启动失败和重启均不会重置本轮额度', () {
+    const preferences = GamePreferences();
+    final started = DateTime(2026, 12, 3, 10);
+    final first = store.reserve('first', preferences, started);
+    expect(first.playMilliseconds, 1800000);
+    expect(
+      () => store.reserve('concurrent', preferences, started),
+      throwsFormatException,
+    );
+    store.settle(first, 1200000, started.add(const Duration(minutes: 20)));
+
+    final restart = GameLibraryStore(storageDirectory: directory);
+    addTearDown(restart.dispose);
+    final resumedAt = started.add(const Duration(minutes: 25));
+    final failed = restart.reserve('failed', preferences, resumedAt);
+    expect(failed.playMilliseconds, 600000);
+    restart.cancelReservation(failed);
+    final second = restart.reserve('second', preferences, resumedAt);
+    expect(second.playMilliseconds, 600000);
+    restart.settle(second, 630000, resumedAt.add(const Duration(seconds: 630)));
+    expect(
+      () => store.reserve(
+        'daily-exhausted',
+        preferences,
+        started.add(const Duration(hours: 1)),
+      ),
+      throwsFormatException,
+    );
+    final tomorrow = DateTime(2026, 12, 4, 10);
+    expect(
+      store.reserve('next-day', preferences, tomorrow).playMilliseconds,
+      1800000,
+    );
+  });
+
+  test('未正常退出的进程保留原截止时间，恢复时按已完成的一轮处理', () {
+    const preferences = GamePreferences(dailyRounds: 2);
+    final now = DateTime(2026, 12, 3, 11);
+    final lease = store.reserve('closing', preferences, now);
+    expect(lease.expiresAt, now.add(const Duration(minutes: 31)));
+    expect(
+      store.budgetAt(now.add(const Duration(minutes: 20))).lease?.id,
+      'closing',
+    );
+    final expired = store.budgetAt(now.add(const Duration(minutes: 32)));
+    expect(expired.completedRounds, 1);
+    expect(expired.restUntil, now.add(const Duration(minutes: 41)));
+    expect(expired.lease, isNull);
+  });
+}

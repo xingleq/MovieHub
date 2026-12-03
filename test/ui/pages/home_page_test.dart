@@ -2,15 +2,18 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moviehub/app/home_shelf.dart';
 import 'package:moviehub/app/library_controller.dart';
 import 'package:moviehub/app/library_scope.dart';
 import 'package:moviehub/app/settings_controller.dart';
 import 'package:moviehub/core/media/media_item.dart';
+import 'package:moviehub/core/games/local_game.dart';
 import 'package:moviehub/core/media/media_library_store.dart';
 import 'package:moviehub/core/media/sources/media_source.dart';
 import 'package:moviehub/theme/app_assets.dart';
 import 'package:moviehub/theme/app_theme.dart';
 import 'package:moviehub/ui/pages/home_page.dart';
+import 'package:moviehub/ui/widgets/gamepad_actions.dart';
 
 class _MemoryLibraryStore implements MediaLibraryStorage {
   _MemoryLibraryStore(this.snapshot);
@@ -33,6 +36,36 @@ class _MemoryLibraryStore implements MediaLibraryStorage {
 }
 
 void main() {
+  test('同一首页按最后一次游戏或观看时间排序', () {
+    final old = DateTime(2026, 12, 3, 10);
+    final movie = _mediaItem().copyWith(lastPlayedAt: old);
+    const installation = GameInstallation(
+      id: 'mario',
+      folder: 'D:/Games/Mario',
+      name: '马里奥',
+      executables: ['Mario.exe'],
+    );
+    final game = LocalGame(
+      installation,
+      GameRecord(
+        executable: 'Mario.exe',
+        lastPlayedAt: old.add(const Duration(minutes: 5)),
+      ),
+    );
+
+    expect(buildHomeShelf([movie], [game]).map((entry) => entry.identity), [
+      game.id,
+      movie.identity,
+    ]);
+    final watchedAgain = movie.copyWith(
+      lastPlayedAt: old.add(const Duration(minutes: 10)),
+    );
+    expect(
+      buildHomeShelf([watchedAgain], [game]).map((entry) => entry.identity),
+      [movie.identity, game.id],
+    );
+  });
+
   testWidgets('首页卡片点击进详情，悬停播放按钮单独触发播放', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1366, 768));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -65,6 +98,15 @@ void main() {
         ),
       ),
     );
+
+    await tester.pump();
+    final focusedContext = FocusManager.instance.primaryFocus!.context!;
+    Actions.maybeInvoke(focusedContext, const GamepadPrimaryIntent());
+    Actions.maybeInvoke(focusedContext, const GamepadDetailsIntent());
+    expect(plays, 1);
+    expect(detailOpens, 1);
+    plays = 0;
+    detailOpens = 0;
 
     final poster = find.byKey(
       ValueKey('home-poster:${item.sourceId}:${item.path}'),

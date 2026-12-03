@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 
 import '../core/media/media_group.dart';
@@ -30,7 +29,8 @@ class LibraryController extends ChangeNotifier {
            store ?? MediaLibrarySqliteStore(legacyStore: MediaLibraryStore()),
        _scanner = scanner ?? MediaScanner(),
        _tmdbClient = tmdbClient ?? TmdbClient(),
-       _autoScanQuietPeriod = autoScanQuietPeriod ?? _defaultAutoScanQuietPeriod,
+       _autoScanQuietPeriod =
+           autoScanQuietPeriod ?? _defaultAutoScanQuietPeriod,
        _autoScanEnabled = settings.autoScanEnabled {
     _sources = {
       _scanner.source.id: _scanner.source,
@@ -220,10 +220,13 @@ class LibraryController extends ChangeNotifier {
       result.add(item);
     }
 
-    // Continue-watching representatives stay first. Filling from the raw
-    // library order afterwards preserves the existing newest-first behavior,
-    // while the shared group-key set prevents another episode of the same
-    // series from producing a duplicate card.
+    final recentlyPlayed =
+        _items.where((item) => item.lastPlayedAt != null).toList()
+          ..sort((a, b) => b.lastPlayedAt!.compareTo(a.lastPlayedAt!));
+    for (final item in recentlyPlayed) {
+      addIfNewGroup(item);
+    }
+    // Older indexes may contain progress without a playback timestamp.
     for (final item in continueWatchingItems) {
       addIfNewGroup(item);
     }
@@ -248,39 +251,34 @@ class LibraryController extends ChangeNotifier {
   /// key for partially matched series); order-based rather than
   /// `episode + 1`, so a missing episode doesn't break auto-play-next.
   MediaItem? nextEpisodeOf(MediaItem item) {
-    if (!item.isEpisode) {
-      return null;
-    }
-    for (final group in groups) {
-      final index = group.episodes.indexWhere(
-        (episode) => episode.identity == item.identity,
-      );
-      if (index < 0) {
-        continue;
-      }
-      if (index + 1 >= group.episodes.length) {
-        return null;
-      }
-      return group.episodes[index + 1];
-    }
-    return null;
+    final episodes = episodesOf(item);
+    final index = episodes.indexWhere(
+      (episode) => episode.identity == item.identity,
+    );
+    return index >= 0 && index + 1 < episodes.length
+        ? episodes[index + 1]
+        : null;
   }
 
   /// The episode before [item] in its series' ordered episode list.
   MediaItem? previousEpisodeOf(MediaItem item) {
+    final episodes = episodesOf(item);
+    final index = episodes.indexWhere(
+      (episode) => episode.identity == item.identity,
+    );
+    return index > 0 ? episodes[index - 1] : null;
+  }
+
+  List<MediaItem> episodesOf(MediaItem item) {
     if (!item.isEpisode) {
-      return null;
+      return const [];
     }
     for (final group in groups) {
-      final index = group.episodes.indexWhere(
-        (episode) => episode.identity == item.identity,
-      );
-      if (index <= 0) {
-        continue;
+      if (group.episodes.any((episode) => episode.identity == item.identity)) {
+        return group.episodes;
       }
-      return group.episodes[index - 1];
     }
-    return null;
+    return const [];
   }
 
   @override
@@ -402,12 +400,8 @@ class LibraryController extends ChangeNotifier {
     }
   }
 
-  Future<void> selectRoot() async {
-    final path = await FilePicker.platform.getDirectoryPath(
-      dialogTitle: '选择影视文件夹',
-      lockParentWindow: true,
-    );
-    if (path == null || path.trim().isEmpty || _roots.contains(path)) {
+  Future<void> addRoot(String path) async {
+    if (path.trim().isEmpty || _roots.contains(path)) {
       return;
     }
 
@@ -541,6 +535,14 @@ class LibraryController extends ChangeNotifier {
       ),
     ]);
     notifyListeners();
+  }
+
+  Future<void> recordPlaybackStarted(MediaItem item) async {
+    final current = itemByIdentity(item.identity);
+    if (current != null) {
+      await _applyItemUpdates([current.copyWith(lastPlayedAt: DateTime.now())]);
+      notifyListeners();
+    }
   }
 
   Future<void> matchTmdb(MediaItem item) async {

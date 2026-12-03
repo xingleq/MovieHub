@@ -7,6 +7,34 @@ import 'package:moviehub/theme/app_tokens.dart';
 import 'package:moviehub/ui/widgets/immersive_top_nav.dart';
 
 void main() {
+  testWidgets('顶部导航只显示传入的栏目', (tester) async {
+    AppSection? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildDarkTheme(),
+        home: Scaffold(
+          body: ImmersiveTopNav(
+            selected: AppSection.home,
+            sections: const [
+              AppSection.home,
+              AppSection.movies,
+              AppSection.settings,
+            ],
+            onSelected: (section) => selected = section,
+            searchResults: const [],
+            onSearch: (_) {},
+            onOpenResult: (_) {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('首页'), findsOneWidget);
+    expect(find.text('抽卡'), findsNothing);
+    expect(find.text('电视剧'), findsNothing);
+    await tester.tap(find.text('电影'));
+    expect(selected, AppSection.movies);
+  });
+
   testWidgets('搜索会将导航展开为输入框，确认后展示结果浮层', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));

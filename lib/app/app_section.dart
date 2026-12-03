@@ -1,11 +1,26 @@
 import 'package:flutter/material.dart';
 
 /// Top-level sections reachable from the navigation rail.
-enum AppSection { home, anime, movies, tv, gacha, favorites, settings }
+enum AppSection { home, games, anime, movies, tv, gacha, favorites, settings }
 
 extension AppSectionPresentation on AppSection {
+  bool get canHide => this != AppSection.home && this != AppSection.settings;
+
+  static AppSection step(
+    List<AppSection> sections,
+    AppSection current,
+    int offset,
+  ) {
+    final index = sections.indexOf(current);
+    if (index < 0) {
+      return AppSection.home;
+    }
+    return sections[(index + offset) % sections.length];
+  }
+
   String get title => switch (this) {
     AppSection.home => '首页',
+    AppSection.games => '游戏',
     AppSection.anime => '动画乐园',
     AppSection.movies => '电影',
     AppSection.tv => '电视剧',
@@ -16,6 +31,7 @@ extension AppSectionPresentation on AppSection {
 
   IconData get icon => switch (this) {
     AppSection.home => Icons.home_rounded,
+    AppSection.games => Icons.sports_esports_rounded,
     AppSection.anime => Icons.auto_awesome,
     AppSection.movies => Icons.movie_rounded,
     AppSection.tv => Icons.tv_rounded,
@@ -27,6 +43,7 @@ extension AppSectionPresentation on AppSection {
   /// 积木世界规范 §4.1 调色板：每个分区固定一种品牌色。
   Color get color => switch (this) {
     AppSection.home => const Color(0xFFFFC629),      // 积木黄
+    AppSection.games => AppSection.settings.color,
     AppSection.anime => const Color(0xFF2DBE60),     // 草地绿
     AppSection.movies => const Color(0xFF8454E8),    // 魔法紫
     AppSection.tv => const Color(0xFF28BFD6),        // 天空青

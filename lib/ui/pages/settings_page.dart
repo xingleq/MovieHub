@@ -1,9 +1,9 @@
-import 'dart:async';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../app/app_section.dart';
+import '../../app/gacha_packs_controller.dart';
+import '../../app/game_library_controller.dart';
 import '../../app/library_controller.dart';
 import '../../app/library_scope.dart';
 import '../../app/settings_controller.dart';
@@ -12,40 +12,49 @@ import '../../core/gacha/gacha_store.dart';
 import '../../core/system/platform_services.dart';
 import '../../theme/app_assets.dart';
 import '../../theme/app_tokens.dart';
-import '../widgets/block_asset.dart';
+import '../games/game_settings_controls.dart';
 import '../format/formatters.dart';
+import '../widgets/block_asset.dart';
+import '../widgets/local_path_picker.dart';
 import '../widgets/message_banner.dart';
+import '../widgets/settings_action_row.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({
+    super.key,
+    this.gachaPacks,
+    this.games,
+    this.openGameSettings = false,
+  });
+
+  final GachaPacksController? gachaPacks;
+  final GameLibraryController? games;
+  final bool openGameSettings;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  final _tokenController = TextEditingController();
-  final _proxyController = TextEditingController();
-  var _fieldsInitialized = false;
   var _category = _SettingsCategory.library;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_fieldsInitialized) {
-      return;
-    }
-    final settings = SettingsScope.of(context);
-    _tokenController.text = settings.tmdbAccessToken;
-    _proxyController.text = settings.tmdbProxy;
-    _fieldsInitialized = true;
-  }
+  final _contentFocus = FocusNode(debugLabel: '设置列表');
 
   @override
   void dispose() {
-    _tokenController.dispose();
-    _proxyController.dispose();
+    _contentFocus.dispose();
     super.dispose();
+  }
+
+  void _selectCategory(_SettingsCategory category) {
+    if (_category != category) {
+      setState(() => _category = category);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _category == category) {
+        _contentFocus.traversalDescendants.firstOrNull?.requestFocus();
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override
@@ -63,7 +72,7 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Header(controller: controller),
+          Text('设置', style: Theme.of(context).textTheme.headlineMedium),
           const SizedBox(height: AppSpacing.lg),
           if (settings.error != null) ...[
             MessageBanner(
@@ -88,6 +97,14 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: AppSpacing.md),
           ],
+          if (widget.games?.error case final String error) ...[
+            MessageBanner(
+              icon: Icons.error_outline,
+              message: error,
+              onClose: widget.games!.clearError,
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           Expanded(
             child: FocusTraversalGroup(
               policy: ReadingOrderTraversalPolicy(),
@@ -96,29 +113,17 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   _SettingsCategoryNav(
                     selected: _category,
-                    onSelected: (category) {
-                      setState(() => _category = category);
-                    },
+                    onSelected: _selectCategory,
                   ),
                   const SizedBox(width: AppSpacing.lg),
                   Expanded(
-                    child: AnimatedSwitcher(
-                      duration: AppDurations.fade,
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      layoutBuilder: (currentChild, previousChildren) {
-                        return Stack(
-                          fit: StackFit.expand,
-                          alignment: Alignment.topCenter,
-                          children: [
-                            ...previousChildren,
-                            if (currentChild != null) currentChild,
-                          ],
-                        );
-                      },
+                    child: Focus(
+                      focusNode: _contentFocus,
+                      canRequestFocus: false,
+                      skipTraversal: true,
                       child: SingleChildScrollView(
                         key: ValueKey(_category),
-                        padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+                        padding: const EdgeInsets.only(bottom: AppSpacing.xl),
                         child: _buildCategoryContent(controller, settings),
                       ),
                     ),
@@ -140,36 +145,42 @@ class _SettingsPageState extends State<SettingsPage> {
       _SettingsCategory.library => _LibraryTab(
         controller: controller,
         settings: settings,
-        embedded: true,
+        games: widget.games,
+        focusGameDirectory: widget.openGameSettings,
       ),
       _SettingsCategory.scraper => _ScraperTab(
         controller: controller,
         settings: settings,
-        proxyController: _proxyController,
-        tokenController: _tokenController,
-        embedded: true,
+        games: widget.games,
       ),
       _SettingsCategory.playback => _PlaybackTab(
         controller: controller,
         settings: settings,
-        embedded: true,
+        games: widget.games,
       ),
-      _SettingsCategory.appearance => _AppearanceTab(
+      _SettingsCategory.appearance => _AppearanceTab(settings: settings),
+      _SettingsCategory.gacha => _SettingsRows(
+        children: [
+          if (widget.gachaPacks case final GachaPacksController packs)
+            _GachaPacksSettingsCard(packs: packs),
+          _GachaDrawsSettingsCard(settings: settings),
+        ],
+      ),
+      _SettingsCategory.system => _SystemTab(
         settings: settings,
-        embedded: true,
+        games: widget.games,
       ),
-      _SettingsCategory.about => const _AboutTab(embedded: true),
     };
   }
 }
 
-/// 设置页分类（规范 §16.1）：左侧积木导航的五个固定入口。
 enum _SettingsCategory {
-  library('媒体库', '管理本地目录、扫描状态和系统数据。', AppAssets.mediaLibrary),
-  scraper('刮削与信息', '配置 TMDB 连接和影视资料匹配。', AppAssets.scrape),
-  playback('播放与家长控制', '调整轨道偏好、观看限制和额外抽卡次数。', AppAssets.parentalControl),
+  library('本地库', '管理影视和游戏目录、扫描与启动文件。', AppAssets.mediaLibrary),
+  scraper('资料匹配', '配置 TMDB 和 IGDB 资料匹配。', AppAssets.scrape),
+  playback('播放与时长', '调整轨道偏好、影视和游戏时长及家长密码。', AppAssets.parentalControl),
   appearance('外观', '调整主题、背景和视觉风格。', AppAssets.appearance),
-  about('关于', '查看版本和项目使用的核心能力。', AppAssets.dinosaur);
+  gacha('抽卡', '导入卡包和管理抽卡次数。', AppAssets.appearance),
+  system('系统与关于', '管理启动行为并查看本机数据位置和版本。', AppAssets.dinosaur);
 
   const _SettingsCategory(this.title, this.subtitle, this.icon);
 
@@ -185,7 +196,8 @@ enum _SettingsCategory {
       _SettingsCategory.scraper => tokens.accent,
       _SettingsCategory.playback => tokens.brickGreen,
       _SettingsCategory.appearance => tokens.brickPurple,
-      _SettingsCategory.about => AppTokens.cyanAccent,
+      _SettingsCategory.gacha => tokens.brickYellow,
+      _SettingsCategory.system => AppTokens.cyanAccent,
     };
   }
 }
@@ -204,8 +216,8 @@ class _SettingsCategoryNav extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: 216,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: ListView(
+        padding: const EdgeInsets.only(right: AppSpacing.xs),
         children: [
           for (final category in _SettingsCategory.values)
             Padding(
@@ -367,597 +379,501 @@ class _SettingsNavItemState extends State<_SettingsNavItem> {
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.controller});
-
-  final LibraryController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    final totalSize = controller.items.fold<int>(
-      0,
-      (sum, item) => sum + item.sizeBytes,
-    );
-
-    final title = Row(
-      children: [
-        const BlockIllustration.mascot(size: 96),
-        const SizedBox(width: AppSpacing.lg),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('家长设置中心', style: Theme.of(context).textTheme.headlineMedium),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                '管理媒体目录、TMDB、播放偏好和本机外观。',
-                style: TextStyle(color: tokens.textSecondary),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-    final metrics = <Widget>[
-      _MetricPill(
-        icon: Icons.folder_outlined,
-        label: '${controller.roots.length} 个目录',
-      ),
-      _MetricPill(
-        icon: Icons.movie_outlined,
-        label: '${controller.items.length} 个视频',
-      ),
-      _MetricPill(icon: Icons.storage_outlined, label: formatBytes(totalSize)),
-    ];
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < 820) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              title,
-              const SizedBox(height: AppSpacing.md),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: metrics,
-              ),
-            ],
-          );
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(child: title),
-            for (final (index, metric) in metrics.indexed) ...[
-              if (index > 0) const SizedBox(width: AppSpacing.sm),
-              metric,
-            ],
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _MetricPill extends StatelessWidget {
-  const _MetricPill({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: tokens.surface.withValues(alpha: 0.62),
-        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.pill)),
-        border: Border.all(color: tokens.cardBorder, width: 2),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 16, color: tokens.textSecondary),
-          const SizedBox(width: AppSpacing.xs),
-          Text(label, style: const TextStyle(fontSize: 12)),
-        ],
-      ),
-    );
-  }
-}
-
 class _LibraryTab extends StatelessWidget {
   const _LibraryTab({
     required this.controller,
     required this.settings,
-    this.embedded = false,
+    required this.games,
+    required this.focusGameDirectory,
   });
 
   final LibraryController controller;
   final SettingsController settings;
-  final bool embedded;
-
-  /// Runs a scan and reports the outcome. The scan itself already shows
-  /// progress (busy bar + button spinner); this closes the loop when done.
-  Future<void> _scanAndReport(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    await controller.scan();
-    if (controller.error != null) {
-      return; // 失败会显示错误横幅，不再叠加提示。
-    }
-    final skipped = controller.skippedPaths.length;
-    messenger.showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text(
-          skipped == 0
-              ? '扫描完成，媒体库共 ${controller.items.length} 个视频。'
-              : '扫描完成，共 ${controller.items.length} 个视频，$skipped 个路径无法读取。',
-        ),
-      ),
-    );
-  }
+  final GameLibraryController? games;
+  final bool focusGameDirectory;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-
-    return _SettingsScrollView(
-      embedded: embedded,
+    final games = this.games;
+    return _SettingsRows(
       children: [
-        _SettingsCard(
-          title: '影视目录',
-          subtitle: '这些目录会参与本地扫描，可添加多个磁盘路径。',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (controller.roots.isEmpty)
-                _EmptySettingsState(
-                  icon: Icons.folder_open_outlined,
-                  message: '还没有添加影视目录。',
-                  illustrationAsset: AppAssets.tree,
-                )
-              else
-                for (final root in controller.roots)
-                  _PathRow(
-                    path: root,
-                    onRemove: () => controller.removeRoot(root),
-                  ),
-              const SizedBox(height: AppSpacing.md),
-              Wrap(
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  FilledButton.icon(
-                    autofocus: true,
-                    onPressed: controller.selectRoot,
-                    icon: const Icon(Icons.create_new_folder_outlined),
-                    label: const Text('添加目录'),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: controller.roots.isEmpty || controller.scanning
-                        ? null
-                        : () => unawaited(_scanAndReport(context)),
-                    icon: controller.scanning
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.sync),
-                    label: Text(controller.scanning ? '扫描中' : '重新扫描'),
-                  ),
-                ],
+        _SettingsGroup(
+          title: '内容目录',
+          children: [
+            SettingsActionRow(
+              autofocus: !focusGameDirectory || games == null,
+              title: '影视目录',
+              icon: Icons.video_library_outlined,
+              detail: controller.roots.isEmpty
+                  ? '尚未添加，可添加多个文件夹'
+                  : '${controller.roots.length} 个目录 · ${controller.roots.first}',
+              onPressed: () => _manageFilmDirectories(context),
+            ),
+            if (games != null)
+              GameDirectoryControls(
+                games: games,
+                autofocus: focusGameDirectory,
+              ),
+          ],
+        ),
+        _SettingsGroup(
+          title: '扫描与管理',
+          children: [
+            SettingsActionRow(
+              title: '重新扫描影视',
+              icon: Icons.sync,
+              detail: controller.scanning
+                  ? '扫描中…'
+                  : '${controller.items.length} 个视频 · ${controller.favoriteCount} 个收藏',
+              onPressed: controller.roots.isEmpty || controller.scanning
+                  ? null
+                  : () => _scanFilms(context),
+            ),
+            if (controller.supportsAutoScan)
+              SwitchListTile(
+                secondary: const Icon(Icons.autorenew),
+                title: const Text('自动扫描影视目录'),
+                subtitle: const Text('目录有变化时自动更新，播放中会推迟扫描'),
+                value: settings.autoScanEnabled,
+                onChanged: settings.setAutoScanEnabled,
+              ),
+            if (games != null) ...[
+              SettingsActionRow(
+                title: '重新扫描游戏',
+                icon: Icons.sync,
+                detail: games.scanning ? '扫描中…' : '${games.games.length} 款游戏',
+                onPressed:
+                    games.preferences.root.isEmpty ||
+                        games.scanning ||
+                        games.playing
+                    ? null
+                    : games.rescan,
+              ),
+              SettingsActionRow(
+                title: '管理游戏',
+                icon: Icons.sports_esports_outlined,
+                detail: '确认启动 EXE、设置家庭可见性和匹配资料',
+                onPressed: games.games.isEmpty || games.playing
+                    ? null
+                    : () => _manageGames(context, games),
               ),
             ],
-          ),
-        ),
-        if (controller.supportsAutoScan)
-          _SettingsCard(
-            title: '自动扫描',
-            subtitle: '开启后，影视目录里新增、删除或移动文件会自动更新媒体库。',
-            child: _SwitchRow(
-              icon: Icons.autorenew,
-              title: '监控影视目录变化',
-              subtitle: '文件复制完成后稍等几秒自动扫描；播放中会推迟到播放结束。',
-              value: settings.autoScanEnabled,
-              onChanged: (value) =>
-                  unawaited(settings.setAutoScanEnabled(value)),
-            ),
-          ),
-        _SettingsCard(
-          title: '扫描状态',
-          subtitle: '扫描会保留已刮削信息、收藏和播放进度。',          child: _StatusTileGrid(
-            children: [
-              _StatusTile(
-                icon: Icons.video_library_outlined,
-                label: '视频文件',
-                value: '${controller.items.length}',
-                tone: _StatusTileTone.blue,
-                width: double.infinity,
-              ),
-              _StatusTile(
-                icon: Icons.favorite_outline,
-                label: '收藏',
-                value: '${controller.favoriteCount}',
-                tone: _StatusTileTone.red,
-                width: double.infinity,
-              ),
-              _StatusTile(
-                icon: Icons.warning_amber_outlined,
-                label: '跳过路径',
-                value: '${controller.skippedPaths.length}',
-                tone: _StatusTileTone.yellow,
-                width: double.infinity,
-              ),
-            ],
-          ),
-        ),
-        if (PlatformServices.instance.startup.isSupported)
-          _SettingsCard(
-            title: '系统集成',
-            subtitle: '控制 MovieHub 是否在当前 Windows 用户登录后自动启动。',
-            child: _SwitchRow(
-              icon: Icons.rocket_launch_outlined,
-              title: '开机时自动启动 MovieHub',
-              subtitle: '开启后写入当前用户启动项，关闭后自动移除。',
-              value: settings.launchAtStartup,
-              onChanged: settings.setLaunchAtStartup,
-            ),
-          ),
-        _SettingsCard(
-          title: '数据位置',
-          subtitle: '媒体库使用 SQLite 保存到本机用户目录，令牌和壁纸路径单独保存。',
-          child: Text(
-            PlatformServices.instance.paths.appDataDirectory.path,
-            style: TextStyle(color: tokens.textSecondary),
-          ),
+          ],
         ),
       ],
     );
   }
+
+  Future<void> _scanFilms(BuildContext context) async {
+    await controller.scan();
+    if (!context.mounted || controller.error != null) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('扫描完成，媒体库共 ${controller.items.length} 个视频。')),
+    );
+  }
+
+  Future<void> _manageFilmDirectories(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (context) => ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => AlertDialog(
+        title: const Text('影视目录'),
+        scrollable: true,
+        content: SizedBox(
+          width: 540,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SettingsActionRow(
+                autofocus: true,
+                title: '添加影视目录',
+                icon: Icons.create_new_folder_outlined,
+                onPressed: () async {
+                  final path = await pickLocalPath(
+                    context,
+                    title: '选择影视目录',
+                    initialPath: controller.roots.firstOrNull,
+                  );
+                  if (path != null && context.mounted) {
+                    await controller.addRoot(path);
+                  }
+                },
+              ),
+              for (final root in controller.roots)
+                SettingsActionRow(
+                  key: ValueKey(root),
+                  title: '移除目录',
+                  icon: Icons.folder_off_outlined,
+                  detail: root,
+                  onPressed: () => _confirmRemoveRoot(context, root),
+                ),
+              if (controller.error case final String error)
+                MessageBanner(
+                  icon: Icons.error_outline,
+                  message: error,
+                  onClose: controller.clearError,
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('完成'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> _confirmRemoveRoot(BuildContext context, String root) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('移除影视目录？'),
+        content: Text(root),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('移除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) {
+      await controller.removeRoot(root);
+    }
+  }
+
+  Future<void> _manageGames(
+    BuildContext context,
+    GameLibraryController games,
+  ) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('管理游戏'),
+      scrollable: true,
+      content: SizedBox(
+        width: 560,
+        child: GameSetupList(games: games, proxy: settings.tmdbProxy),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('完成'),
+        ),
+      ],
+    ),
+  );
 }
 
 class _ScraperTab extends StatelessWidget {
   const _ScraperTab({
     required this.controller,
     required this.settings,
-    required this.proxyController,
-    required this.tokenController,
-    this.embedded = false,
+    required this.games,
   });
 
   final LibraryController controller;
   final SettingsController settings;
-  final TextEditingController proxyController;
-  final TextEditingController tokenController;
-  final bool embedded;
-
-  Future<void> _saveConnection(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    await settings.saveTmdbConnection(
-      accessToken: tokenController.text,
-      proxy: proxyController.text,
-    );
-    messenger.showSnackBar(
-      const SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text('连接设置已保存。'),
-      ),
-    );
-  }
+  final GameLibraryController? games;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-
-    return _SettingsScrollView(
-      embedded: embedded,
+    final games = this.games;
+    return _SettingsRows(
       children: [
-        _SettingsCard(
-          title: 'TMDB 连接',
-          subtitle: '令牌只保存在本机设置文件，不写入项目源码。',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: tokenController,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: 'API 读取令牌',
-                  prefixIcon: const Icon(Icons.key_outlined),
-                  suffixIcon: settings.hasTmdbToken
-                      ? Icon(Icons.check_circle, color: tokens.accent)
-                      : null,
-                ),
+        _SettingsGroup(
+          title: '资料来源',
+          children: [
+            SettingsActionRow(
+              autofocus: true,
+              title: '影视资料 · TMDB',
+              icon: Icons.movie_outlined,
+              detail: settings.hasTmdbToken ? '已设置访问令牌' : '未设置访问令牌',
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => _TmdbConnectionDialog(settings: settings),
               ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: proxyController,
-                decoration: const InputDecoration(
-                  labelText: '代理地址（可选）',
-                  hintText: '127.0.0.1:7890',
-                  prefixIcon: Icon(Icons.lan_outlined),
-                ),
+            ),
+            if (games != null)
+              SettingsActionRow(
+                title: '游戏资料 · IGDB',
+                icon: Icons.sports_esports_outlined,
+                detail:
+                    games.preferences.igdbClientId.isNotEmpty &&
+                        games.preferences.igdbClientSecret.isNotEmpty
+                    ? '已设置 Twitch 应用凭据'
+                    : '未设置 Twitch 应用凭据',
+                onPressed: games.playing
+                    ? null
+                    : () => showDialog<void>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: const Text('游戏资料 · IGDB'),
+                          scrollable: true,
+                          content: SizedBox(
+                            width: 460,
+                            child: IgdbCredentialsControls(games: games),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: const Text('关闭'),
+                            ),
+                          ],
+                        ),
+                      ),
               ),
-              const SizedBox(height: AppSpacing.md),
-              Wrap(
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  FilledButton.icon(
-                    onPressed: () => unawaited(_saveConnection(context)),
-                    icon: const Icon(Icons.save_outlined),
-                    label: const Text('保存连接设置'),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed:
-                        controller.metadataBatchRunning ||
-                            controller.items.isEmpty
-                        ? null
-                        : controller.matchAllTmdb,
-                    icon: controller.metadataBatchRunning
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.cloud_sync_outlined),
-                    label: const Text('匹配未刮削条目'),
-                  ),
-                ],
+            SettingsActionRow(
+              title: '批量匹配影视资料',
+              icon: Icons.cloud_sync_outlined,
+              detail: controller.metadataBatchRunning
+                  ? '正在匹配 ${controller.metadataBatchDone} / ${controller.metadataBatchTotal}'
+                  : '匹配尚未获取资料的电影和剧集',
+              onPressed:
+                  controller.metadataBatchRunning || controller.items.isEmpty
+                  ? null
+                  : controller.matchAllTmdb,
+            ),
+            if (controller.metadataBatchRunning)
+              LinearProgressIndicator(
+                value: controller.metadataBatchTotal == 0
+                    ? null
+                    : controller.metadataBatchDone /
+                          controller.metadataBatchTotal,
               ),
-              if (controller.metadataBatchRunning) ...[
-                const SizedBox(height: AppSpacing.lg),
-                LinearProgressIndicator(
-                  value: controller.metadataBatchTotal == 0
-                      ? null
-                      : controller.metadataBatchDone /
-                            controller.metadataBatchTotal,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  '正在匹配 ${controller.metadataBatchDone} / '
-                  '${controller.metadataBatchTotal}',
-                  style: TextStyle(color: tokens.textSecondary, fontSize: 12),
-                ),
-              ],
-            ],
-          ),
-        ),
-        _SettingsCard(
-          title: '刮削内容',
-          subtitle: '当前会读取片名、海报、背景图、简介、评分、类型、导演、演员和时长。',
-          child: Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: const [
-              _CapabilityChip(label: '电影 / 剧集'),
-              _CapabilityChip(label: '海报缓存'),
-              _CapabilityChip(label: '手动匹配'),
-              _CapabilityChip(label: '批量匹配'),
-            ],
-          ),
+          ],
         ),
       ],
     );
   }
 }
 
+class _TmdbConnectionDialog extends StatefulWidget {
+  const _TmdbConnectionDialog({required this.settings});
+
+  final SettingsController settings;
+
+  @override
+  State<_TmdbConnectionDialog> createState() => _TmdbConnectionDialogState();
+}
+
+class _TmdbConnectionDialogState extends State<_TmdbConnectionDialog> {
+  late final _token = TextEditingController(
+    text: widget.settings.tmdbAccessToken,
+  );
+  late final _proxy = TextEditingController(text: widget.settings.tmdbProxy);
+
+  @override
+  void dispose() {
+    _token.dispose();
+    _proxy.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('影视资料 · TMDB'),
+    scrollable: true,
+    content: SizedBox(
+      width: 460,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            autofocus: true,
+            controller: _token,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'TMDB API 读取令牌'),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _proxy,
+            decoration: const InputDecoration(
+              labelText: 'TMDB 和 IGDB 代理地址（可选）',
+              hintText: '127.0.0.1:7890',
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
+      FilledButton(
+        onPressed: () async {
+          await widget.settings.saveTmdbConnection(
+            accessToken: _token.text,
+            proxy: _proxy.text,
+          );
+          if (context.mounted && widget.settings.error == null) {
+            Navigator.pop(context);
+          }
+        },
+        child: const Text('保存'),
+      ),
+    ],
+  );
+}
+
 class _PlaybackTab extends StatelessWidget {
   const _PlaybackTab({
     required this.controller,
     required this.settings,
-    this.embedded = false,
+    required this.games,
   });
 
   final LibraryController controller;
   final SettingsController settings;
-  final bool embedded;
+  final GameLibraryController? games;
 
   @override
   Widget build(BuildContext context) {
-    return _SettingsScrollView(
-      embedded: embedded,
+    final games = this.games;
+    return _SettingsRows(
       children: [
-        _SettingsCard(
-          title: '默认轨道',
-          subtitle: '播放器打开视频时会按这里的偏好自动选择字幕和音轨。',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: settings.subtitlePreference,
-                decoration: const InputDecoration(
-                  labelText: '默认字幕',
-                  prefixIcon: Icon(Icons.subtitles_outlined),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 'zh-hans', child: Text('简体中文优先')),
-                  DropdownMenuItem(value: 'zh-hant', child: Text('繁体中文优先')),
-                  DropdownMenuItem(value: 'en', child: Text('英文优先')),
-                  DropdownMenuItem(value: 'off', child: Text('默认关闭字幕')),
-                ],
-                onChanged: (value) {
-                  if (value != null) {
-                    settings.savePlaybackPreferences(subtitlePreference: value);
-                  }
-                },
+        _SettingsGroup(
+          title: '家庭时长',
+          children: [
+            SettingsActionRow(
+              autofocus: true,
+              title: '默认影视观看限制',
+              icon: Icons.timer_outlined,
+              detail:
+                  '单次 ${settings.watchLimitMinutes} 分钟 · 休息 ${settings.breakMinutes} 分钟',
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => _ScreenTimeDialog(settings: settings),
               ),
-              const SizedBox(height: AppSpacing.md),
-              DropdownButtonFormField<String>(
-                initialValue: settings.audioPreference,
-                decoration: const InputDecoration(
-                  labelText: '默认音轨',
-                  prefixIcon: Icon(Icons.graphic_eq),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 'zh', child: Text('中文优先')),
-                  DropdownMenuItem(value: 'ja', child: Text('日语优先')),
-                  DropdownMenuItem(value: 'en', child: Text('英语优先')),
-                ],
-                onChanged: (value) {
-                  if (value != null) {
-                    settings.savePlaybackPreferences(audioPreference: value);
-                  }
-                },
+            ),
+            SettingsActionRow(
+              title: '今日影视观看次数',
+              icon: Icons.today_outlined,
+              detail:
+                  '${settings.todayViewingCount}/${settings.todayDailyWatchLimit}'
+                  ' · ${settings.todayDayTypeLabel}'
+                  '${settings.hasTodayTemporaryWatchLimit ? ' · 临时' : ''}'
+                  ' · 本轮已看 ${formatDuration(settings.currentViewingElapsed)}',
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => _TodayWatchLimitDialog(settings: settings),
               ),
-            ],
-          ),
+            ),
+            if (games != null) GamePolicyControls(games: games),
+            SettingsActionRow(
+              title: '家长密码',
+              icon: Icons.lock_outline,
+              detail: settings.hasManagementPassword ? '已设置' : '未设置',
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => _ManagementPasswordDialog(settings: settings),
+              ),
+            ),
+          ],
         ),
-        _SettingsCard(
-          title: '家长密码',
-          subtitle: '每次进入设置时验证；进入后可修改本页所有受保护项。',
-          child: Wrap(
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.md,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _StatusTile(
-                icon: settings.hasManagementPassword
-                    ? Icons.lock_outline
-                    : Icons.lock_open_outlined,
-                label: '密码状态',
-                value: settings.hasManagementPassword ? '已设置' : '未设置',
-                tone: _StatusTileTone.purple,
-              ),
-              FilledButton.tonalIcon(
-                onPressed: () =>
-                    _openManagementPasswordDialog(context, settings),
-                icon: const Icon(Icons.password_outlined),
-                label: Text(settings.hasManagementPassword ? '修改密码' : '设置密码'),
-              ),
-            ],
-          ),
-        ),
-        _SettingsCard(
-          title: '观看与休息',
-          subtitle: '仅在视频实际播放时累计；暂停或退出后停止计时，累计达到单次时长才消耗一次并开始强制休息。',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _StatusTileGrid(
-                children: [
-                  _StatusTile(
-                    icon: Icons.timer_outlined,
-                    label: '单次观看',
-                    value: '${settings.watchLimitMinutes} 分钟',
-                    tone: _StatusTileTone.blue,
-                    width: double.infinity,
-                  ),
-                  _StatusTile(
-                    icon: Icons.self_improvement,
-                    label: '休息时长',
-                    value: '${settings.breakMinutes} 分钟',
-                    tone: _StatusTileTone.green,
-                    width: double.infinity,
-                  ),
-                  _StatusTile(
-                    icon: Icons.event_available_outlined,
-                    label: '今日已完成',
-                    value:
-                        '${settings.todayViewingCount}/${settings.todayDailyWatchLimit} · ${settings.todayDayTypeLabel}${settings.hasTodayTemporaryWatchLimit ? ' · 临时' : ''}',
-                    tone: _StatusTileTone.yellow,
-                    width: double.infinity,
-                  ),
-                  _StatusTile(
-                    icon: Icons.timelapse_outlined,
-                    label: '本轮已观看',
-                    value: formatDuration(settings.currentViewingElapsed),
-                    tone: _StatusTileTone.cyan,
-                    width: double.infinity,
-                  ),
-                  _StatusTile(
-                    icon: settings.hasManagementPassword
-                        ? Icons.lock_outline
-                        : Icons.lock_open_outlined,
-                    label: '家长密码',
-                    value: settings.hasManagementPassword ? '已设置' : '未设置',
-                    tone: _StatusTileTone.purple,
-                    width: double.infinity,
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Wrap(
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.md,
-                children: [
-                  FilledButton.tonalIcon(
-                    onPressed: () =>
-                        _openTodayWatchLimitDialog(context, settings),
-                    icon: const Icon(Icons.today_outlined),
-                    label: const Text('设置今日临时次数'),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: () => _openScreenTimeDialog(context, settings),
-                    icon: const Icon(Icons.admin_panel_settings_outlined),
-                    label: const Text('修改默认观看限制'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        _GachaDrawsSettingsCard(settings: settings),
-        _SettingsCard(
-          title: '播放记录',
-          subtitle: '退出播放器时自动保存进度；未看完的视频会出现在继续观看。',
-          child: _StatusTileGrid(
-            children: [
-              _StatusTile(
-                icon: Icons.playlist_play,
-                label: '继续观看',
-                value: '${controller.continueWatchingItems.length}',
-                tone: _StatusTileTone.blue,
-                width: double.infinity,
-              ),
-              _StatusTile(
-                icon: Icons.skip_next,
-                label: '自动下一集',
-                value: '已开启',
-                tone: _StatusTileTone.green,
-                width: double.infinity,
-              ),
-            ],
-          ),
+        _SettingsGroup(
+          title: '影视播放',
+          children: [
+            _ChoiceRow(
+              title: '默认字幕',
+              icon: Icons.subtitles_outlined,
+              value: settings.subtitlePreference,
+              choices: const {
+                'zh-hans': '简体中文优先',
+                'zh-hant': '繁体中文优先',
+                'en': '英文优先',
+                'off': '默认关闭字幕',
+              },
+              onChanged: (value) =>
+                  settings.savePlaybackPreferences(subtitlePreference: value),
+            ),
+            _ChoiceRow(
+              title: '默认音轨',
+              icon: Icons.graphic_eq,
+              value: settings.audioPreference,
+              choices: const {'zh': '中文优先', 'ja': '日语优先', 'en': '英语优先'},
+              onChanged: (value) =>
+                  settings.savePlaybackPreferences(audioPreference: value),
+            ),
+            _SettingsInfoRow(
+              title: '播放记录',
+              icon: Icons.history,
+              detail:
+                  '${controller.continueWatchingItems.length} 个视频可继续观看 · 自动播放下一集',
+            ),
+          ],
         ),
       ],
     );
   }
+}
 
-  Future<void> _openManagementPasswordDialog(
-    BuildContext context,
-    SettingsController settings,
-  ) async {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _ManagementPasswordDialog(settings: settings),
-    );
-  }
+class _GachaPacksSettingsCard extends StatelessWidget {
+  const _GachaPacksSettingsCard({required this.packs});
 
-  Future<void> _openScreenTimeDialog(
-    BuildContext context,
-    SettingsController settings,
-  ) async {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _ScreenTimeDialog(settings: settings),
-    );
-  }
+  final GachaPacksController packs;
 
-  Future<void> _openTodayWatchLimitDialog(
-    BuildContext context,
-    SettingsController settings,
-  ) async {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _TodayWatchLimitDialog(settings: settings),
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: packs,
+      builder: (context, _) {
+        final library = packs.library;
+        return _SettingsGroup(
+          title: '抽卡卡包',
+          children: [
+            if (packs.error case final String error) ...[
+              MessageBanner(
+                icon: Icons.error_outline,
+                message: error,
+                onClose: packs.clearError,
+              ),
+            ],
+            SettingsActionRow(
+              title: '导入卡包',
+              detail: packs.loading
+                  ? '正在读取卡包…'
+                  : packs.importing
+                  ? '正在导入卡包…'
+                  : '选择带有卡片清单和图片的 ZIP 文件',
+              icon: Icons.file_upload_outlined,
+              onPressed: packs.loading || packs.importing
+                  ? null
+                  : () async {
+                      final path = await pickLocalPath(
+                        context,
+                        title: '选择抽卡卡包',
+                        extensions: const {'.zip'},
+                      );
+                      if (path != null && context.mounted) {
+                        await packs.importZip(path);
+                      }
+                    },
+            ),
+            for (final pack in library.installed)
+              _SettingsInfoRow(
+                title: pack.name,
+                detail: '版本 ${pack.version} · ${pack.cards.length} 张',
+                icon: Icons.style_outlined,
+              ),
+            if (library.unreadableCount > 0)
+              MessageBanner(
+                icon: Icons.warning_amber,
+                message: '有 ${library.unreadableCount} 个卡包版本无法读取。',
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -998,33 +914,22 @@ class _GachaDrawsSettingsCardState extends State<_GachaDrawsSettingsCard> {
 
   @override
   Widget build(BuildContext context) {
-    return _SettingsCard(
+    return _SettingsGroup(
       title: '抽卡次数',
-      subtitle: '每天免费抽一张；家长进入设置后可增加额外抽卡次数。',
-      child: FutureBuilder<GachaSnapshot>(
-        future: _snapshotFuture,
-        builder: (context, snapshot) {
-          final bonusDraws = snapshot.data?.bonusDraws ?? 0;
-          return Wrap(
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.md,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _StatusTile(
-                icon: Icons.confirmation_num_outlined,
-                label: '额外次数',
-                value: '$bonusDraws 次',
-                tone: _StatusTileTone.yellow,
-              ),
-              FilledButton.tonalIcon(
-                onPressed: _addDraws,
-                icon: const Icon(Icons.add_card_outlined),
-                label: const Text('增加抽卡次数'),
-              ),
-            ],
-          );
-        },
-      ),
+      children: [
+        FutureBuilder<GachaSnapshot>(
+          future: _snapshotFuture,
+          builder: (context, snapshot) {
+            final bonusDraws = snapshot.data?.bonusDraws ?? 0;
+            return SettingsActionRow(
+              onPressed: _addDraws,
+              icon: Icons.add_card_outlined,
+              title: '增加抽卡次数',
+              detail: '额外次数 $bonusDraws 次 · 每天免费抽一张',
+            );
+          },
+        ),
+      ],
     );
   }
 }
@@ -1337,7 +1242,8 @@ class _ScreenTimeDialogState extends State<_ScreenTimeDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('观看限制保护'),
+      title: const Text('默认影视观看限制'),
+      scrollable: true,
       content: SizedBox(
         width: 420,
         child: Column(
@@ -1361,30 +1267,22 @@ class _ScreenTimeDialogState extends State<_ScreenTimeDialog> {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _workdayCountController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: '工作日/补班次数',
-                      prefixIcon: Icon(Icons.work_outline),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: TextField(
-                    controller: _restDayCountController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: '周末/节假日次数',
-                      prefixIcon: Icon(Icons.weekend_outlined),
-                    ),
-                  ),
-                ),
-              ],
+            TextField(
+              controller: _workdayCountController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: '工作日/补班次数',
+                prefixIcon: Icon(Icons.work_outline),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _restDayCountController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: '周末/节假日次数',
+                prefixIcon: Icon(Icons.weekend_outlined),
+              ),
             ),
             if (!widget.settings.settingsUnlocked) ...[
               const SizedBox(height: AppSpacing.md),
@@ -1429,141 +1327,90 @@ class _ScreenTimeDialogState extends State<_ScreenTimeDialog> {
 }
 
 class _AppearanceTab extends StatelessWidget {
-  const _AppearanceTab({required this.settings, this.embedded = false});
+  const _AppearanceTab({required this.settings});
 
   final SettingsController settings;
-  final bool embedded;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-
-    return _SettingsScrollView(
-      embedded: embedded,
-      children: [
-        _SettingsCard(
-          title: '主题',
-          subtitle: '浅色主题适合白天使用；也可以跟随 Windows 系统设置。',
-          child: DropdownButtonFormField<String>(
-            initialValue: settings.themeMode,
-            decoration: const InputDecoration(
-              labelText: '外观模式',
-              prefixIcon: Icon(Icons.brightness_6_outlined),
-            ),
-            items: const [
-              DropdownMenuItem(value: 'dark', child: Text('深色')),
-              DropdownMenuItem(value: 'light', child: Text('浅色')),
-              DropdownMenuItem(value: 'system', child: Text('跟随系统')),
-            ],
-            onChanged: (value) {
-              if (value != null) {
-                settings.saveThemeMode(value);
+  Widget build(BuildContext context) => _SettingsRows(
+    children: [
+      _SettingsGroup(
+        title: '主题与背景',
+        children: [
+          _ChoiceRow(
+            title: '外观模式',
+            icon: Icons.brightness_6_outlined,
+            value: settings.themeMode,
+            choices: const {'dark': '深色', 'light': '浅色', 'system': '跟随系统'},
+            onChanged: settings.saveThemeMode,
+          ),
+          SettingsActionRow(
+            title: '选择本地壁纸',
+            icon: Icons.wallpaper_outlined,
+            detail: settings.backgroundImagePath.isEmpty
+                ? '正在使用默认背景'
+                : settings.backgroundImagePath,
+            onPressed: () async {
+              final path = await pickLocalPath(
+                context,
+                title: '选择背景图片',
+                initialPath: settings.backgroundImagePath,
+                extensions: const {
+                  '.png',
+                  '.jpg',
+                  '.jpeg',
+                  '.webp',
+                  '.bmp',
+                  '.gif',
+                },
+              );
+              if (path != null && context.mounted) {
+                await settings.saveBackgroundImage(path);
               }
             },
           ),
-        ),
-        _SettingsCard(
-          title: '背景',
-          subtitle: '可选本地壁纸会被模糊和压暗，避免影响海报墙阅读。',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (settings.backgroundImagePath.isNotEmpty) ...[
-                ClipRRect(
-                  borderRadius: const BorderRadius.all(
-                    Radius.circular(AppRadius.md),
-                  ),
-                  child: Image.file(
-                    File(settings.backgroundImagePath),
-                    height: 140,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                        height: 72,
-                        alignment: Alignment.center,
-                        color: tokens.surfaceVariant,
-                        child: const Text('背景图片无法读取'),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                SelectableText(
-                  settings.backgroundImagePath,
-                  style: TextStyle(color: tokens.textSecondary, fontSize: 12),
-                ),
-              ] else
-                _EmptySettingsState(
-                  icon: Icons.wallpaper_outlined,
-                  message: '当前使用默认积木世界背景。',
-                  illustrationAsset: AppAssets.flower,
-                ),
-              const SizedBox(height: AppSpacing.lg),
-              Wrap(
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  FilledButton.tonalIcon(
-                    onPressed: settings.pickBackgroundImage,
-                    icon: const Icon(Icons.wallpaper),
-                    label: const Text('选择本地壁纸'),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: settings.backgroundImagePath.isEmpty
-                        ? null
-                        : settings.clearBackgroundImage,
-                    icon: const Icon(Icons.format_color_reset),
-                    label: const Text('恢复默认背景'),
-                  ),
-                ],
-              ),
-            ],
+          if (settings.backgroundImagePath.isNotEmpty)
+            SettingsActionRow(
+              title: '恢复默认背景',
+              icon: Icons.restore_outlined,
+              onPressed: settings.clearBackgroundImage,
+            ),
+        ],
+      ),
+      _SettingsGroup(
+        title: '顶部导航',
+        children: [
+          for (final section in AppSection.values.where(
+            (section) => section.canHide,
+          ))
+            SwitchListTile(
+              title: Text('显示${section.title}'),
+              value: settings.isSectionVisible(section),
+              onChanged: (visible) =>
+                  settings.setSectionVisible(section, visible),
+            ),
+          const _SettingsInfoRow(
+            title: '首页和设置',
+            icon: Icons.home_outlined,
+            detail: '固定显示',
           ),
-        ),
-        _SettingsCard(
-          title: '视觉风格',
-          subtitle: '当前分为深色和浅色风格',
-          child: Row(
-            children: [
-              for (final color in [
-                tokens.accent,
-                AppTokens.candyGradient.last,
-                AppTokens.cyanAccent,
-                tokens.surface,
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.sm),
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: color,
-                      borderRadius: const BorderRadius.all(
-                        Radius.circular(AppRadius.sm),
-                      ),
-                      border: Border.all(color: tokens.cardBorder),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+        ],
+      ),
+    ],
+  );
 }
 
-class _AboutTab extends StatefulWidget {
-  const _AboutTab({this.embedded = false});
+class _SystemTab extends StatefulWidget {
+  const _SystemTab({required this.settings, this.games});
 
-  final bool embedded;
+  final SettingsController settings;
+  final GameLibraryController? games;
 
   @override
-  State<_AboutTab> createState() => _AboutTabState();
+  State<_SystemTab> createState() => _SystemTabState();
 }
 
-class _AboutTabState extends State<_AboutTab> {
+class _SystemTabState extends State<_SystemTab> {
   late final Future<String> _applicationVersion = _loadApplicationVersion();
 
   static Future<String> _loadApplicationVersion() async {
@@ -1576,502 +1423,183 @@ class _AboutTabState extends State<_AboutTab> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-
-    return _SettingsScrollView(
-      embedded: widget.embedded,
+    final games = widget.games;
+    final startupSupported = PlatformServices.instance.startup.isSupported;
+    return _SettingsRows(
       children: [
-        _SettingsCard(
-          title: 'MovieHub',
-          subtitle: '本地优先的私人影视库。',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        if (startupSupported || games != null)
+          _SettingsGroup(
+            title: '启动',
             children: [
-              FutureBuilder<String>(
-                future: _applicationVersion,
-                builder: (context, snapshot) {
-                  final version = snapshot.data ?? '读取中';
-                  return Text(
-                    '当前版本：$version',
-                    style: TextStyle(color: tokens.textSecondary),
-                  );
-                },
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: const [
-                  _CapabilityChip(label: 'Flutter'),
-                  _CapabilityChip(label: 'SQLite'),
-                  _CapabilityChip(label: 'media_kit'),
-                  _CapabilityChip(label: 'TMDB'),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              TextButton.icon(
+              if (startupSupported)
+                SwitchListTile(
+                  secondary: const Icon(Icons.rocket_launch_outlined),
+                  title: const Text('登录 Windows 时启动 MovieHub'),
+                  value: widget.settings.launchAtStartup,
+                  onChanged: widget.settings.setLaunchAtStartup,
+                ),
+              if (games != null)
+                SwitchListTile(
+                  secondary: const Icon(Icons.sports_esports_outlined),
+                  title: const Text('启动时打开游戏页'),
+                  value: games.preferences.openGames,
+                  onChanged: games.playing
+                      ? null
+                      : (value) => games.savePreferences(
+                          games.preferences.copyWith(openGames: value),
+                        ),
+                ),
+            ],
+          ),
+        _SettingsGroup(
+          title: '应用信息',
+          children: [
+            _SettingsInfoRow(
+              title: '本机数据位置',
+              icon: Icons.folder_outlined,
+              detail: PlatformServices.instance.paths.appDataDirectory.path,
+            ),
+            FutureBuilder<String>(
+              future: _applicationVersion,
+              builder: (context, snapshot) => SettingsActionRow(
+                title: '关于 MovieHub',
+                icon: Icons.info_outline,
+                detail: '版本 ${snapshot.data ?? '读取中'}',
                 onPressed: () async {
                   final version = await _applicationVersion;
-                  if (!context.mounted) {
-                    return;
+                  if (context.mounted) {
+                    showAboutDialog(
+                      context: context,
+                      applicationName: 'MovieHub',
+                      applicationVersion: version,
+                    );
                   }
-                  showAboutDialog(
-                    context: context,
-                    applicationName: 'MovieHub',
-                    applicationVersion: version,
-                  );
                 },
-                icon: const Icon(Icons.info_outline),
-                label: const Text('查看应用信息'),
               ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SettingsScrollView extends StatelessWidget {
-  const _SettingsScrollView({required this.children, this.embedded = false});
-
-  final List<Widget> children;
-  final bool embedded;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      key: const ValueKey('settings-card-flow'),
-      builder: (context, constraints) {
-        final twoColumns = constraints.maxWidth >= 980;
-        final content = twoColumns
-            ? KeyedSubtree(
-                key: const ValueKey('settings-two-column-grid'),
-                child: _TwoColumnSettingsGrid(children: children),
-              )
-            : KeyedSubtree(
-                key: const ValueKey('settings-single-column'),
-                child: _SettingsColumn(children: children),
-              );
-        if (embedded) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            child: content,
-          );
-        }
-        if (!twoColumns) {
-          return ListView(
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            children: [content],
-          );
-        }
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          child: content,
-        );
-      },
-    );
-  }
-}
-
-class _TwoColumnSettingsGrid extends StatelessWidget {
-  const _TwoColumnSettingsGrid({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final left = <Widget>[];
-    final right = <Widget>[];
-    for (var index = 0; index < children.length; index++) {
-      (index.isEven ? left : right).add(children[index]);
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: _SettingsColumn(children: left)),
-        const SizedBox(width: AppSpacing.lg),
-        Expanded(child: _SettingsColumn(children: right)),
-      ],
-    );
-  }
-}
-
-class _SettingsColumn extends StatelessWidget {
-  const _SettingsColumn({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var index = 0; index < children.length; index++) ...[
-          if (index > 0) const SizedBox(height: AppSpacing.lg),
-          children[index],
-        ],
-      ],
-    );
-  }
-}
-
-class _SettingsCard extends StatefulWidget {
-  const _SettingsCard({
-    required this.title,
-    required this.subtitle,
-    required this.child,
-  });
-
-  final String title;
-  final String subtitle;
-  final Widget child;
-
-  @override
-  State<_SettingsCard> createState() => _SettingsCardState();
-}
-
-class _SettingsCardState extends State<_SettingsCard> {
-  var _focused = false;
-
-  void _handleFocusChange(bool focused) {
-    if (_focused == focused) {
-      return;
-    }
-    setState(() => _focused = focused);
-    if (focused) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          Scrollable.ensureVisible(
-            context,
-            alignment: 0.32,
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-          );
-        }
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-
-    return Focus(
-      canRequestFocus: false,
-      onFocusChange: _handleFocusChange,
-      child: AnimatedScale(
-        // 双列卡片保持同一视觉基线，焦点态仅使用边框与阴影反馈。
-        scale: 1,
-        duration: AppDurations.hover,
-        curve: Curves.easeOutCubic,
-        child: AnimatedContainer(
-          duration: AppDurations.hover,
-          decoration: BoxDecoration(
-            color: _focused
-                ? tokens.surface
-                : tokens.surface.withValues(alpha: 0.94),
-            borderRadius: const BorderRadius.all(Radius.circular(AppRadius.lg)),
-            border: Border.all(
-              color: _focused ? tokens.accent : tokens.cardBorder,
-              width: _focused ? 3 : 2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: tokens.accent.withValues(alpha: _focused ? 0.24 : 0.1),
-                blurRadius: _focused ? 28 : 18,
-                offset: Offset(0, _focused ? 10 : 6),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  widget.title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  widget.subtitle,
-                  style: TextStyle(color: tokens.textSecondary, fontSize: 12),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                widget.child,
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PathRow extends StatelessWidget {
-  const _PathRow({required this.path, required this.onRemove});
-
-  final String path;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
-        decoration: BoxDecoration(
-          color: tokens.surfaceVariant.withValues(alpha: 0.72),
-          borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
-          border: Border.all(color: tokens.cardBorder, width: 2),
-        ),
-        child: Row(
-          children: [
-            const BlockIcon(AppAssets.folder, size: 28),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Text(path, maxLines: 2, overflow: TextOverflow.ellipsis),
-            ),
-            IconButton(
-              tooltip: '移除目录',
-              onPressed: onRemove,
-              icon: const Icon(Icons.close),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-enum _StatusTileTone { blue, yellow, green, purple, red, cyan }
-
-class _StatusTileGrid extends StatelessWidget {
-  const _StatusTileGrid({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final crossAxisCount = constraints.maxWidth >= 700
-            ? 3
-            : constraints.maxWidth >= 420
-            ? 2
-            : 1;
-        final mainAxisExtent = crossAxisCount == 3 ? 126.0 : 116.0;
-        return GridView.count(
-          crossAxisCount: crossAxisCount,
-          crossAxisSpacing: AppSpacing.md,
-          mainAxisSpacing: AppSpacing.md,
-          mainAxisExtent: mainAxisExtent,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          children: children,
-        );
-      },
-    );
-  }
-}
-
-class _StatusTile extends StatelessWidget {
-  const _StatusTile({
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.tone = _StatusTileTone.blue,
-    this.width = 150,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final _StatusTileTone tone;
-  final double width;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    final accent = switch (tone) {
-      _StatusTileTone.blue => tokens.accent,
-      _StatusTileTone.yellow => tokens.brickYellow,
-      _StatusTileTone.green => tokens.brickGreen,
-      _StatusTileTone.purple => tokens.brickPurple,
-      _StatusTileTone.red => tokens.brickRed,
-      _StatusTileTone.cyan => AppTokens.cyanAccent,
-    };
-    final iconForeground = switch (tone) {
-      _StatusTileTone.yellow || _StatusTileTone.cyan => AppTokens.onLightBrick,
-      _ => tokens.brickHighlight,
-    };
-    return Container(
-      width: width,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: tokens.surfaceVariant.withValues(alpha: 0.64),
-        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
-        border: Border.all(color: tokens.cardBorder, width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: tokens.hardShadow.withValues(alpha: 0.7),
-            blurRadius: 0,
-            offset: const Offset(3, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: accent,
-              borderRadius: const BorderRadius.all(
-                Radius.circular(AppRadius.sm),
-              ),
-            ),
-            child: BlockIcon.fromMaterial(
-              icon,
-              size: 26,
-              color: iconForeground,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            value,
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-          ),
-          Text(
-            label,
-            style: TextStyle(color: tokens.textSecondary, fontSize: 12),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CapabilityChip extends StatelessWidget {
-  const _CapabilityChip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: tokens.surfaceVariant.withValues(alpha: 0.7),
-        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
-        border: Border.all(color: tokens.cardBorder, width: 2),
-      ),
-      child: Text(label, style: const TextStyle(fontSize: 12)),
-    );
-  }
-}
-
-class _SwitchRow extends StatelessWidget {
-  const _SwitchRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-
-    return Row(
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: tokens.surfaceVariant.withValues(alpha: 0.72),
-            borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
-            border: Border.all(color: tokens.cardBorder, width: 2),
-          ),
-          child: BlockIcon.fromMaterial(icon, size: 26),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: TextStyle(color: tokens.textSecondary, fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-        Switch(value: value, onChanged: onChanged),
       ],
     );
   }
 }
 
-class _EmptySettingsState extends StatelessWidget {
-  const _EmptySettingsState({
-    required this.icon,
-    required this.message,
-    this.illustrationAsset,
-  });
+class _SettingsRows extends StatelessWidget {
+  const _SettingsRows({required this.children});
 
-  final IconData icon;
-  final String message;
-  final String? illustrationAsset;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+    child: Column(
+      key: const ValueKey('settings-single-column'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, child) in children.indexed) ...[
+          if (index > 0) const SizedBox(height: AppSpacing.lg),
+          child,
+        ],
+      ],
+    ),
+  );
+}
+
+class _SettingsGroup extends StatelessWidget {
+  const _SettingsGroup({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: tokens.surfaceVariant.withValues(alpha: 0.46),
-        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
-        border: Border.all(color: tokens.cardBorder, width: 2),
-      ),
-      child: Row(
-        children: [
-          if (illustrationAsset case final asset?)
-            BlockIllustration(asset: asset, size: 88, semanticLabel: message)
-          else
-            BlockIcon.fromMaterial(icon, size: 30),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Text(message, style: TextStyle(color: tokens.textSecondary)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.xs,
+            AppSpacing.md,
+            AppSpacing.sm,
           ),
-        ],
-      ),
+          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ),
+        Material(
+          color: tokens.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
+            side: BorderSide(color: tokens.cardBorder),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
+        ),
+      ],
     );
   }
+}
+
+class _SettingsInfoRow extends StatelessWidget {
+  const _SettingsInfoRow({
+    required this.title,
+    required this.icon,
+    required this.detail,
+  });
+
+  final String title;
+  final IconData icon;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) =>
+      ListTile(leading: Icon(icon), title: Text(title), subtitle: Text(detail));
+}
+
+class _ChoiceRow extends StatelessWidget {
+  const _ChoiceRow({
+    required this.title,
+    required this.icon,
+    required this.value,
+    required this.choices,
+    required this.onChanged,
+  });
+
+  final String title;
+  final IconData icon;
+  final String value;
+  final Map<String, String> choices;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SettingsActionRow(
+    title: title,
+    icon: icon,
+    detail: choices[value],
+    onPressed: () async {
+      final selected = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: Text(title),
+          children: [
+            for (final choice in choices.entries)
+              SettingsActionRow(
+                title: choice.value,
+                icon: choice.key == value ? Icons.check : Icons.circle_outlined,
+                autofocus: choice.key == value,
+                onPressed: () => Navigator.pop(context, choice.key),
+              ),
+          ],
+        ),
+      );
+      if (selected != null && selected != value && context.mounted) {
+        onChanged(selected);
+      }
+    },
+  );
 }

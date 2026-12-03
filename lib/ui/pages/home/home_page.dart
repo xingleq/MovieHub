@@ -3,12 +3,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../app/home_shelf.dart';
 import '../../../app/library_scope.dart';
+import '../../../core/games/local_game.dart';
 import '../../../core/images/image_cache_store.dart';
 import '../../../core/media/media_item.dart';
 import '../../../core/tmdb/tmdb_client.dart';
 import '../../../theme/app_assets.dart';
 import '../../../theme/app_tokens.dart';
+import '../../games/game_card.dart';
 import '../../widgets/cached_tmdb_image.dart';
 import '../../widgets/message_banner.dart';
 import '../../widgets/poster_placeholder.dart';
@@ -23,38 +26,49 @@ class HomePage extends StatefulWidget {
     required this.onOpenItem,
     required this.onPlayItem,
     required this.onGoToSettings,
+    this.games = const [],
+    this.onPlayGame,
+    this.onOpenGame,
+    this.gameMessage,
+    this.gameMessageIsError = false,
+    this.onCloseGameMessage,
   });
 
   final ValueChanged<MediaItem> onOpenItem;
   final ValueChanged<MediaItem> onPlayItem;
   final VoidCallback onGoToSettings;
+  final List<LocalGame> games;
+  final ValueChanged<LocalGame>? onPlayGame;
+  final ValueChanged<LocalGame>? onOpenGame;
+  final String? gameMessage;
+  final bool gameMessageIsError;
+  final VoidCallback? onCloseGameMessage;
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
-  MediaIdentity? _focusedIdentity;
+  Object? _focusedIdentity;
   String? _prefetchSignature;
 
   @override
   Widget build(BuildContext context) {
     final controller = LibraryScope.of(context);
-    if (controller.items.isEmpty) {
+    final media = controller.homeShelfItems;
+    final candidates = buildHomeShelf(media, widget.games);
+    if (candidates.isEmpty) {
       return _EmptyHome(
         hasRoots: controller.roots.isNotEmpty,
         onGoToSettings: widget.onGoToSettings,
       );
     }
 
-    final candidates = controller.homeShelfItems;
-    _prefetchBackdrops(candidates);
-    final selected = _focusedIdentity != null
-        ? candidates.cast<MediaItem?>().firstWhere(
-            (item) => item?.identity == _focusedIdentity,
-            orElse: () => null,
-          )
-        : null;
+    _prefetchBackdrops(media);
+    final selected = candidates
+        .where((item) => item.identity == _focusedIdentity)
+        .firstOrNull;
+    final featured = selected ?? candidates.first;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -72,7 +86,10 @@ class _HomePageState extends State<HomePage> {
           fit: StackFit.expand,
           children: [
             Positioned.fill(
-              child: _TmdbBackdrop(item: selected ?? candidates.first),
+              child: switch (featured.media) {
+                final MediaItem item => _TmdbBackdrop(item: item),
+                null => GameArtwork(game: featured.game!, backdrop: true),
+              },
             ),
             Positioned.fill(child: _BackdropScrim(compact: compact)),
             if (selected != null)
@@ -82,22 +99,21 @@ class _HomePageState extends State<HomePage> {
                 width: compact
                     ? math.min(520, constraints.maxWidth * 0.48)
                     : math.min(640, constraints.maxWidth * 0.42),
-                child: _MovieInformation(
-                  item: selected,
-                  compact: short,
-                  onPlay: () => widget.onPlayItem(selected),
-                  onDetails: () => widget.onOpenItem(selected),
-                ),
+                child: _buildInformation(selected, short),
               ),
-            if (controller.error != null)
+            if (controller.error != null || widget.gameMessage != null)
               Positioned(
                 left: horizontalPadding,
                 right: horizontalPadding,
                 top: 92,
                 child: MessageBanner(
-                  icon: Icons.error_outline,
-                  message: controller.error!,
-                  onClose: controller.clearError,
+                  icon: controller.error != null || widget.gameMessageIsError
+                      ? Icons.error_outline
+                      : Icons.schedule,
+                  message: controller.error ?? widget.gameMessage!,
+                  onClose: controller.error != null
+                      ? controller.clearError
+                      : widget.onCloseGameMessage,
                 ),
               ),
             Positioned(
@@ -135,23 +151,20 @@ class _HomePageState extends State<HomePage> {
                           ),
                           scrollDirection: Axis.horizontal,
                           itemCount: candidates.length,
+                          findItemIndexCallback: (key) {
+                            if (key is! ValueKey<Object>) {
+                              return null;
+                            }
+                            final index = candidates.indexWhere(
+                              (item) => item.identity == key.value,
+                            );
+                            return index < 0 ? null : index;
+                          },
                           separatorBuilder: (context, index) =>
                               const SizedBox(width: AppSpacing.md),
                           itemBuilder: (context, index) {
-                            final item = candidates[index];
-                            return MovieCard(
-                              item: item,
-                              autofocus: false,
-                              onFocused: () {
-                                if (_focusedIdentity != item.identity) {
-                                  setState(
-                                    () => _focusedIdentity = item.identity,
-                                  );
-                                }
-                              },
-                              onPlay: () => widget.onPlayItem(item),
-                              onOpenDetails: () => widget.onOpenItem(item),
-                            );
+                            final entry = candidates[index];
+                            return _buildCard(entry, autofocus: index == 0);
                           },
                         ),
                       ),
@@ -163,6 +176,86 @@ class _HomePageState extends State<HomePage> {
           ],
         );
       },
+    );
+  }
+
+  Widget _buildCard(HomeShelfEntry entry, {required bool autofocus}) {
+    void onFocused() {
+      if (_focusedIdentity != entry.identity) {
+        setState(() => _focusedIdentity = entry.identity);
+      }
+    }
+
+    final key = ValueKey<Object>(entry.identity);
+    if (entry.media case final MediaItem item) {
+      return MovieCard(
+        key: key,
+        item: item,
+        autofocus: autofocus,
+        onFocused: onFocused,
+        onPlay: () => widget.onPlayItem(item),
+        onOpenDetails: () => widget.onOpenItem(item),
+      );
+    }
+    final game = entry.game!;
+    return GameCard(
+      key: key,
+      game: game,
+      autofocus: autofocus,
+      onFocused: onFocused,
+      onPlay: () => widget.onPlayGame?.call(game),
+      onDetails: () => widget.onOpenGame?.call(game),
+    );
+  }
+
+  Widget _buildInformation(HomeShelfEntry entry, bool compact) {
+    if (entry.media case final MediaItem item) {
+      return _MovieInformation(
+        item: item,
+        compact: compact,
+        onPlay: () => widget.onPlayItem(item),
+        onDetails: () => widget.onOpenItem(item),
+      );
+    }
+    final game = entry.game!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          game.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+            color: AppTokens.of(context).brickHighlight,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        const _InfoTag(label: '游戏'),
+        const SizedBox(height: AppSpacing.lg),
+        Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: LegoButton(
+                label: '开始游戏',
+                iconAsset: AppAssets.play,
+                onPressed: () => widget.onPlayGame?.call(game),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              flex: 2,
+              child: LegoButton(
+                label: '详情',
+                iconAsset: AppAssets.details,
+                onPressed: () => widget.onOpenGame?.call(game),
+                primary: false,
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 

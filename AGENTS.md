@@ -2,9 +2,9 @@
 name: architecture
 description: >-
   MovieHub 架构与编码规范。涉及以下改动前必读：新增或修改媒体源（NAS/WebDAV/网盘，
-  core/media/sources）、平台能力或平台适配（core/system、Windows/Android/TV 专属行为）、
+  core/media/sources）、Windows 平台能力或适配（core/system）、
   新增页面/组件/控制器/Store、播放器相关改动。规定 MediaSource 与 PlatformServices
-  的接口契约、实现清单、控制器/Store/UI 标准，以及 Android/TV/网盘的既定路线。
+  的接口契约、实现清单、控制器/Store/UI 标准，以及 Windows 大屏交互与网盘的既定路线。
 ---
 
 # MovieHub 架构规范
@@ -84,13 +84,6 @@ lib/
 2. `windows/` 下加 `WindowsXxx` 实现；
 3. `PlatformServices` 加字段，`forCurrentPlatform` 两个分支各接一个实现。
 
-### 新增一个平台（Android/TV）
-
-1. `core/system/android/` 放实现；
-2. `forCurrentPlatform` 加分支；
-3. 路径需异步解析时（path_provider）：在 main() bootstrap 阶段 await 一次，
-   把解析结果传进实现的构造函数——`AppPaths` 接口保持同步，不把 Future 传染给 store。
-
 ### 注入约定
 
 - 控制器：构造函数可选参数注入接口，默认 `?? PlatformServices.instance.xxx`
@@ -133,17 +126,13 @@ grep -rn "Platform\.is\|MethodChannel\|Process\.run\|Process\.start" lib --inclu
 ### 播放器
 
 - 引擎只有 media_kit 的 `Player` 一份，任何平台不得再造播放器类；
-- 平台/形态差异只进**控件层**（现为 MaterialDesktopVideoControls；TV/触摸做新的 controls 变体，
-  不动引擎与会话逻辑）；
+- 桌面与 HDMI 外接电视的交互差异只进**控件层**（现为 MaterialDesktopVideoControls）；
 - 打开地址必须走 `playbackUriOf` 回调（由 LibraryController 按源解析），不得直接用 `item.path`。
 
 ## 4. 既定路线（动工时按此执行，不再重新论证）
 
-- **Android 动工时**：从 PlayerPage 抽出平台无关的 PlayerSession
-  （轨道偏好、进度保存、自动连播、锁屏暂停）；pubspec 加 `media_kit_libs_android_video`；
-  `AppPaths` 出 Android 实现（path_provider，bootstrap 解析）。
-- **TV**：焦点/D-pad 是 ui/ 层的形态变体（focus traversal + 10-foot 布局），
-  不是 platform 文件夹能解决的问题。
+- **Windows 大屏**：支持电脑屏幕和 HDMI 外接电视，焦点导航与大屏布局由 UI 层处理。
+  手柄输入接入 Windows 平台层，导航动作由 UI 层处理。
 - **WebDAV/网盘源**：接口已按"第二实现是 HTTP 流"设计——按第 1 节新增源清单执行。
 
 ## 5. 验证

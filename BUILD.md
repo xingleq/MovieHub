@@ -1,53 +1,27 @@
-# MovieHub 构建脚本说明
+# MovieHub Windows 构建
 
-本项目提供两个构建脚本，用于生成不同的发布版本：
+## 构建程序
 
-## 构建脚本
-
-### 1. `build-release-public.ps1` - GitHub 公开发布版本
-
-**用途**：构建不包含 cards 图片的版本，用于上传到 GitHub Release
-
-**使用方法**：
 ```powershell
 .\build-release-public.ps1
 ```
 
-**特点**：
-- 自动构建 Flutter Windows Release
-- 自动删除 `build` 输出目录中的 cards 图片
-- 适合公开分发，无版权风险
+Windows Release 产物位于 `build/windows/x64/runner/Release/`。随后用 Inno Setup 打开
+`installer/MovieHub.iss`，编译生成安装包。程序和安装包使用 `pubspec.yaml` 中的版本。
 
-### 2. `build-release-private.ps1` - 个人完整版本
+## 导出个人卡包
 
-**用途**：构建包含 cards 图片的完整版本，仅供个人使用
-
-**使用方法**：
 ```powershell
 .\build-release-private.ps1
 ```
 
-**特点**：
-- 构建完整功能版本
-- 包含所有 cards 图片
-- 仅供个人使用，不要公开分发
+该脚本构建相同的 Windows 程序，再把已有卡图单独导出到
+`build/card-packs/MovieHub-Digimon-v1.zip`。只导出卡包时，可以直接运行：
 
-## 构建流程
+```powershell
+dart run tool/export_gacha_pack.dart
+```
 
-1. 运行对应的构建脚本
-2. 等待 Flutter 构建完成
-3. 使用 Inno Setup 打开 `installer\MovieHub.iss`
-4. 编译生成安装包
-
-## 版本管理
-
-- **版本号**：统一在 `pubspec.yaml` 的 `version` 字段维护
-- **Git 仓库**：cards 图片已在 `.gitignore` 中忽略，不会提交到仓库
-- **公开发布**：只上传通过 `build-release-public.ps1` 构建的版本
-
-## 注意事项
-
-- `assets/cards/images/` 中的图片文件不会被 Git 跟踪
-- 公开版本运行时会显示渐变卡面（因为图片被删除）
-- 个人版本包含完整卡池图片
-- 不要将个人版本上传到 GitHub Release
+更新原卡包时在命令末尾指定更高的版本号，例如 `dart run tool/export_gacha_pack.dart 2`。
+在 MovieHub 的「设置 → 播放与家长控制 → 抽卡卡包」中导入 ZIP。
+卡包格式见 [卡片资源说明](assets/cards/README.md)。

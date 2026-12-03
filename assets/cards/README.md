@@ -1,10 +1,45 @@
 # MovieHub 卡片资源
 
-抽卡页面使用本地卡池。把 AI 生成的卡片图放到对应稀有度目录后，应用会优先显示图片；图片缺失时会显示内置渐变卡面。
+卡图通过独立 ZIP 导入。导入入口为「设置 → 播放与家长控制 → 抽卡卡包」。
+还未导入卡图时，可以用默认卡面继续抽卡和查看已有收藏。
 
-这些图片是个人本地素材，`.gitignore` 已忽略 `assets/cards/images/**/*.png|jpg|jpeg|webp`，不会随代码上传。
+## 卡包格式
 
-## 目录
+ZIP 根目录放置 UTF-8 的 `cardpack.json`，图片放在 `images/` 下。
+
+```json
+{
+  "schemaVersion": 1,
+  "packId": "pokemon",
+  "packVersion": 1,
+  "name": "宝可梦",
+  "cards": [
+    {
+      "id": "pokemon.pikachu",
+      "name": "皮卡丘",
+      "rarity": "A",
+      "attack": 550,
+      "defense": 400,
+      "skillName": "电击",
+      "skillDescription": "对目标释放电流。",
+      "image": "images/pikachu.webp"
+    }
+  ]
+}
+```
+
+- `packId` 是固定的卡包标识。另一个系列使用另一标识。
+- 修改原卡包时，沿用 `packId`、提高整数 `packVersion`，并提交当前卡池的完整清单。
+- 保留已有卡片的 `id` 以沿用收藏记录。新卡可用 `pikachu` 或 `pokemon.pikachu`，导入后这两个写法对应同一张卡。数码宝贝内置卡沿用原 ID。
+- 稀有度可填 `C`、`B`、`A`、`S`、`SSR`。攻防为非负整数。
+- 图片支持 PNG、JPEG 和 WebP。省略 `image` 时使用默认卡面。填写了路径时，ZIP 中需要有对应文件。
+- ZIP 最大 512 MiB，单张卡图最大 32 MiB，解压后的卡图总计最大 1 GiB。
+- 多个卡包共用抽卡次数和保底，卡册可按系列筛选。新版清单移出的卡片仍可在已有卡册里查看。
+
+## 导出已有数码宝贝卡图
+
+原始素材继续保存在下列目录。素材文件由 `.gitignore` 忽略。
+运行 `dart run tool/export_gacha_pack.dart`，在 `build/card-packs/` 取得 ZIP。
 
 ```text
 assets/cards/images/c/      C
@@ -27,7 +62,7 @@ assets/cards/images/ssr/ssr-zdbls.png
 ## 图片建议
 
 - 竖版卡面：建议 768x1075 或 1024x1434。
-- PNG/WebP 均可，当前代码里的路径是 PNG。
+- 新卡包可使用 PNG、JPEG 或 WebP；现有数码宝贝导出清单沿用原 PNG 文件名。
 - 图片里可以只放角色立绘和背景；稀有度、攻击力、防御力、技能名会由应用 UI 绘制，避免 AI 写错字。
 
 ## AI 制图提示词模板

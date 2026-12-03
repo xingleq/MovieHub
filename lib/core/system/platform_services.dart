@@ -1,7 +1,10 @@
 import 'dart:io';
 
 import 'windows/windows_app_paths.dart';
+import 'windows/windows_gamepad_input.dart';
+import 'windows/windows_game_launcher.dart';
 import 'windows/windows_cursor_service.dart';
+import 'windows/windows_file_locations.dart';
 import 'windows/windows_session_events.dart';
 import 'windows/windows_shell_integration.dart';
 import 'windows/windows_startup_service.dart';
@@ -40,9 +43,7 @@ abstract interface class StartupService {
 
 /// Per-user directories. Single source of truth — do not copy this logic.
 ///
-/// Getters are synchronous by design: a platform whose path lookup is async
-/// (Android via path_provider) resolves once at bootstrap and constructs
-/// its implementation with the resolved paths.
+/// Synchronous getters keep path lookup out of store initialization.
 abstract interface class AppPaths {
   /// Data root shared by every store (`%APPDATA%\MovieHub` on Windows).
   Directory get appDataDirectory;
@@ -85,10 +86,61 @@ abstract interface class VideoOutputPolicy {
   bool get enableHardwareAcceleration;
 }
 
-/// The platform seam: one bundle of per-OS service implementations, picked
-/// once per process. New platforms (Android/TV) add a branch in
-/// [forCurrentPlatform] with their own implementations — call sites never
-/// branch on the OS themselves.
+enum GamepadButton {
+  up,
+  down,
+  left,
+  right,
+  a,
+  b,
+  x,
+  y,
+  menu,
+  leftBumper,
+  rightBumper,
+}
+
+abstract interface class GamepadInput {
+  Stream<GamepadButton> get presses;
+}
+
+typedef FileLocation = ({String label, String path});
+
+abstract interface class FileLocations {
+  Future<List<FileLocation>> roots();
+}
+
+class GameExit {
+  const GameExit(this.id, this.elapsedMilliseconds, {required this.forced});
+
+  final String id;
+  final int elapsedMilliseconds;
+  final bool forced;
+}
+
+class GameCountdownColors {
+  const GameCountdownColors(this.backgroundRgb, this.foregroundRgb);
+
+  final int backgroundRgb;
+  final int foregroundRgb;
+}
+
+abstract interface class GameLauncher {
+  Stream<GameExit> get exits;
+  Future<bool> activate();
+
+  /// A null [playMilliseconds] monitors the process without a time limit.
+  Future<void> launch({
+    required String id,
+    required String executable,
+    required int? playMilliseconds,
+    required int saveMilliseconds,
+    GameCountdownColors? colors,
+  });
+}
+
+/// Selects Windows services or generic fallbacks once per process.
+/// Call sites use the interfaces without branching on the operating system.
 class PlatformServices {
   PlatformServices({
     required this.windowControls,
@@ -98,8 +150,14 @@ class PlatformServices {
     required this.shell,
     CursorService? cursor,
     VideoOutputPolicy? videoOutput,
+    GamepadInput? gamepad,
+    GameLauncher? games,
+    FileLocations? fileLocations,
   }) : cursor = cursor ?? const NoopCursorService(),
-       videoOutput = videoOutput ?? const HardwareVideoOutputPolicy();
+       videoOutput = videoOutput ?? const HardwareVideoOutputPolicy(),
+       gamepad = gamepad ?? const NoopGamepadInput(),
+       games = games ?? const UnsupportedGameLauncher(),
+       fileLocations = fileLocations ?? const GenericFileLocations();
 
   final WindowControls windowControls;
   final SessionEvents sessionEvents;
@@ -108,6 +166,9 @@ class PlatformServices {
   final ShellIntegration shell;
   final CursorService cursor;
   final VideoOutputPolicy videoOutput;
+  final GamepadInput gamepad;
+  final GameLauncher games;
+  final FileLocations fileLocations;
 
   /// Process-wide bundle, lazily created for the running OS. Tests may
   /// replace it wholesale.
@@ -123,6 +184,9 @@ class PlatformServices {
         shell: WindowsShellIntegration(),
         cursor: WindowsCursorService(),
         videoOutput: const WindowsVideoOutputPolicy(),
+        gamepad: WindowsGamepadInput(),
+        games: WindowsGameLauncher(),
+        fileLocations: WindowsFileLocations(),
       );
     }
     if (Platform.isMacOS) {
@@ -155,6 +219,43 @@ class PlatformServices {
       shell: shell,
     );
   }
+}
+
+class GenericFileLocations implements FileLocations {
+  const GenericFileLocations();
+
+  @override
+  Future<List<FileLocation>> roots() async => const [
+    (label: '文件系统', path: '/'),
+  ];
+}
+
+class UnsupportedGameLauncher implements GameLauncher {
+  const UnsupportedGameLauncher();
+
+  @override
+  Stream<GameExit> get exits => const Stream.empty();
+
+  @override
+  Future<bool> activate() async => false;
+
+  @override
+  Future<void> launch({
+    required String id,
+    required String executable,
+    required int? playMilliseconds,
+    required int saveMilliseconds,
+    GameCountdownColors? colors,
+  }) async {
+    throw UnsupportedError('当前平台无法启动 Windows 游戏。');
+  }
+}
+
+class NoopGamepadInput implements GamepadInput {
+  const NoopGamepadInput();
+
+  @override
+  Stream<GamepadButton> get presses => const Stream.empty();
 }
 
 class NoopCursorService implements CursorService {

@@ -12,6 +12,7 @@ import '../../theme/app_assets.dart';
 import '../../theme/app_tokens.dart';
 import 'block_asset.dart';
 import 'cached_tmdb_image.dart';
+import 'gamepad_actions.dart';
 
 class ImmersiveTopNav extends StatefulWidget {
   const ImmersiveTopNav({
@@ -21,6 +22,7 @@ class ImmersiveTopNav extends StatefulWidget {
     required this.searchResults,
     required this.onSearch,
     required this.onOpenResult,
+    this.sections = AppSection.values,
   });
 
   final AppSection selected;
@@ -28,6 +30,7 @@ class ImmersiveTopNav extends StatefulWidget {
   final List<MediaGroup> searchResults;
   final ValueChanged<String> onSearch;
   final ValueChanged<MediaGroup> onOpenResult;
+  final List<AppSection> sections;
 
   @override
   State<ImmersiveTopNav> createState() => _ImmersiveTopNavState();
@@ -38,6 +41,16 @@ class _ImmersiveTopNavState extends State<ImmersiveTopNav> {
   final _searchFocusNode = FocusNode();
   var _searching = false;
   var _submitted = false;
+
+  @override
+  void didUpdateWidget(covariant ImmersiveTopNav oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selected != oldWidget.selected && _searching) {
+      _searching = false;
+      _submitted = false;
+      _searchController.clear();
+    }
+  }
 
   @override
   void dispose() {
@@ -92,6 +105,13 @@ class _ImmersiveTopNavState extends State<ImmersiveTopNav> {
       },
       child: Actions(
         actions: {
+          if (_searching)
+            GamepadBackIntent: CallbackAction<GamepadBackIntent>(
+              onInvoke: (_) {
+                _closeSearch();
+                return null;
+              },
+            ),
           DismissIntent: CallbackAction<DismissIntent>(
             onInvoke: (_) {
               if (_searching) {
@@ -148,6 +168,7 @@ class _ImmersiveTopNavState extends State<ImmersiveTopNav> {
                           : _NavigationBar(
                               key: const ValueKey('navigation'),
                               selected: widget.selected,
+                              sections: widget.sections,
                               onSearch: _openSearch,
                               onSelected: widget.onSelected,
                             ),
@@ -230,11 +251,13 @@ class _NavigationBar extends StatelessWidget {
   const _NavigationBar({
     super.key,
     required this.selected,
+    required this.sections,
     required this.onSearch,
     required this.onSelected,
   });
 
   final AppSection selected;
+  final List<AppSection> sections;
   final VoidCallback onSearch;
   final ValueChanged<AppSection> onSelected;
 
@@ -265,8 +288,9 @@ class _NavigationBar extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
               color: tokens.cardBorder,
             ),
-            for (final section in AppSection.values)
+            for (final section in sections)
               Padding(
+                key: ValueKey(section),
                 padding: const EdgeInsets.symmetric(horizontal: 2),
                 child: _NavigationItem(
                   section: section,
@@ -293,7 +317,15 @@ class _MovieHubWordmark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    final sections = AppSection.values;
+    const sections = [
+      AppSection.home,
+      AppSection.anime,
+      AppSection.movies,
+      AppSection.tv,
+      AppSection.gacha,
+      AppSection.favorites,
+      AppSection.settings,
+    ];
     final shadow = Shadow(
       color: tokens.hardShadow.withValues(alpha: 0.35),
       offset: const Offset(1, 1),
@@ -346,6 +378,17 @@ class _NavigationItemState extends State<_NavigationItem> {
   void initState() {
     super.initState();
     _focusNode.addListener(_handleFocus);
+    if (widget.selected) {
+      _reveal();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _NavigationItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selected && !oldWidget.selected) {
+      _reveal();
+    }
   }
 
   void _handleFocus() {
@@ -354,17 +397,21 @@ class _NavigationItemState extends State<_NavigationItem> {
     }
     setState(() => _focused = _focusNode.hasFocus);
     if (_focusNode.hasFocus) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          Scrollable.ensureVisible(
-            context,
-            alignment: 0.5,
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-          );
-        }
-      });
+      _reveal();
     }
+  }
+
+  void _reveal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        Scrollable.ensureVisible(
+          context,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
   }
 
   @override
@@ -476,6 +523,7 @@ class _NavigationItemState extends State<_NavigationItem> {
 String _sectionAsset(AppSection section) {
   return switch (section) {
     AppSection.home => AppAssets.home,
+    AppSection.games => AppAssets.play,
     AppSection.anime => AppAssets.animation,
     AppSection.movies => AppAssets.movie,
     AppSection.tv => AppAssets.tv,

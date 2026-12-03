@@ -9,11 +9,6 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # followed by an optional build number separated by a +.
 # Both the version and the builder number may be overridden in flutter
 # build by specifying --build-name and --build-number, respectively.
-# In Android, build-name is used as versionName while build-number used as versionCode.
-# Read more about Android versioning at https://developer.android.com/studio/publish/versioning
-# In iOS, build-name is used as CFBundleShortVersionString while build-number is used as CFBundleVersion.
-# Read more about iOS versioning at
-# https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
 version: 1.2.5+11
@@ -30,11 +25,12 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  archive: ^4.0.9
+  path: ^1.9.1
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
-  file_picker: ^10.3.9
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
   media_kit_libs_windows_video: ^1.0.11
@@ -67,12 +63,9 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/input/pinyin.json
+    - assets/input/LICENSE.pinyin-data
     - assets/animations/
-    - assets/cards/images/a/
-    - assets/cards/images/b/
-    - assets/cards/images/c/
-    - assets/cards/images/s/
-    - assets/cards/images/ssr/
     - assets/icons/
     - assets/decoration/
     - assets/images/backgrounds/

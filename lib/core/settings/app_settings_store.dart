@@ -16,6 +16,7 @@ class AppSettings {
     this.themeMode = 'light',
     this.launchAtStartup = false,
     this.autoScanEnabled = true,
+    this.hiddenSections = const {},
     this.watchLimitMinutes = 45,
     this.breakMinutes = 10,
     this.screenTimePasswordHash = '',
@@ -53,6 +54,7 @@ class AppSettings {
   /// Whether media roots are watched so new files are picked up without the
   /// user pressing 重新扫描.
   final bool autoScanEnabled;
+  final Set<String> hiddenSections;
 
   /// Maximum continuous playback time before a forced break.
   final int watchLimitMinutes;
@@ -96,6 +98,7 @@ class AppSettingsStore {
           storageDirectory ?? PlatformServices.instance.paths.appDataDirectory;
 
   final Directory _storageDirectory;
+  Future<void> _pendingSave = Future<void>.value();
 
   File get _storageFile {
     return File(
@@ -124,6 +127,10 @@ class AppSettingsStore {
       themeMode: json['themeMode'] as String? ?? 'light',
       launchAtStartup: json['launchAtStartup'] as bool? ?? false,
       autoScanEnabled: json['autoScanEnabled'] as bool? ?? true,
+      hiddenSections: switch (json['hiddenSections']) {
+        final List<Object?> sections => sections.whereType<String>().toSet(),
+        _ => const {},
+      },
       watchLimitMinutes: json['watchLimitMinutes'] as int? ?? 45,
       breakMinutes: json['breakMinutes'] as int? ?? 10,
       screenTimePasswordHash: json['screenTimePasswordHash'] as String? ?? '',
@@ -141,7 +148,16 @@ class AppSettingsStore {
     );
   }
 
-  Future<void> save(AppSettings settings) async {
+  Future<void> save(AppSettings settings) {
+    final save = _pendingSave.then((_) => _write(settings));
+    _pendingSave = save.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return save;
+  }
+
+  Future<void> _write(AppSettings settings) async {
     if (!await _storageDirectory.exists()) {
       await _storageDirectory.create(recursive: true);
     }
@@ -155,6 +171,7 @@ class AppSettingsStore {
       'themeMode': settings.themeMode,
       'launchAtStartup': settings.launchAtStartup,
       'autoScanEnabled': settings.autoScanEnabled,
+      'hiddenSections': settings.hiddenSections.toList()..sort(),
       'watchLimitMinutes': settings.watchLimitMinutes,
       'breakMinutes': settings.breakMinutes,
       'screenTimePasswordHash': settings.screenTimePasswordHash,

@@ -1,5 +1,8 @@
 import 'gacha_card.dart';
 
+const legacyGachaPackId = 'digimon';
+const legacyGachaPackName = '数码宝贝大冒险';
+
 GachaCard _card(
   String id,
   String name,
@@ -8,18 +11,18 @@ GachaCard _card(
   int defense,
   String skillName,
   String skillDescription,
-  String imageAsset,
+  String imagePath,
 ) {
   return GachaCard(
     id: id,
     name: name,
-    series: '数码宝贝大冒险',
+    series: legacyGachaPackName,
     rarity: rarity,
     attack: attack,
     defense: defense,
     skillName: skillName,
     skillDescription: skillDescription,
-    imageAsset: imageAsset,
+    imagePath: imagePath,
     weight: rarity.defaultWeight,
   );
 }

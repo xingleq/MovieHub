@@ -1,19 +1,23 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../app/gacha_packs_controller.dart';
 import '../../core/gacha/gacha_card.dart';
-import '../../core/gacha/gacha_catalog.dart';
 import '../../core/gacha/gacha_store.dart';
 import '../../theme/app_assets.dart';
 import '../../theme/app_tokens.dart';
 import '../widgets/block_asset.dart';
 import '../widgets/jelly_button.dart';
+import '../widgets/message_banner.dart';
 import '../widgets/section_header.dart';
 
 class GachaPage extends StatefulWidget {
-  const GachaPage({super.key});
+  const GachaPage({super.key, required this.packs});
+
+  final GachaPacksController packs;
 
   @override
   State<GachaPage> createState() => _GachaPageState();
@@ -30,6 +34,7 @@ class _GachaPageState extends State<GachaPage> with TickerProviderStateMixin {
   var _pitySinceSsr = 0;
   GachaDrawResult? _lastResult;
   var _drawing = false;
+  String? _series;
   String? _error;
 
   bool get _drawnToday => _lastDrawDate == GachaStore.todayKey();
@@ -93,9 +98,10 @@ class _GachaPageState extends State<GachaPage> with TickerProviderStateMixin {
   }
 
   Future<void> _draw() async {
-    if (_drawing || !_canDraw) {
+    if (_drawing || !_canDraw || widget.packs.loading) {
       return;
     }
+    final drawPool = widget.packs.library.drawPool;
     setState(() {
       _drawing = true;
       _error = null;
@@ -115,7 +121,7 @@ class _GachaPageState extends State<GachaPage> with TickerProviderStateMixin {
 
     try {
       final pick = drawWithSsrPity(
-        localGachaCatalog,
+        drawPool,
         math.Random(),
         pitySinceSsr: _pitySinceSsr,
       );
@@ -157,10 +163,25 @@ class _GachaPageState extends State<GachaPage> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.packs,
+      builder: (context, _) => _buildCollection(context),
+    );
+  }
+
+  Widget _buildCollection(BuildContext context) {
     final tokens = AppTokens.of(context);
+    final library = widget.packs.library;
+    final series = library.catalog.map((card) => card.series).toSet();
+    final selectedSeries = series.contains(_series) ? _series : null;
+    final cards = selectedSeries == null
+        ? library.catalog
+        : library.catalog
+              .where((card) => card.series == selectedSeries)
+              .toList();
     final owned =
         [
-          for (final card in localGachaCatalog)
+          for (final card in cards)
             if ((_ownedCounts[card.id] ?? 0) > 0)
               OwnedGachaCard(card: card, count: _ownedCounts[card.id]!),
         ]..sort((left, right) {
@@ -188,28 +209,60 @@ class _GachaPageState extends State<GachaPage> with TickerProviderStateMixin {
                 _StatusBanner(icon: Icons.error_outline, message: _error!),
                 const SizedBox(height: AppSpacing.lg),
               ],
-              _DrawPanel(
-                result: _lastResult,
-                drawnToday: _drawnToday,
-                bonusDraws: _bonusDraws,
-                pitySinceSsr: _pitySinceSsr,
-                canDraw: _canDraw,
-                drawing: _drawing,
-                flipAnimation: _flipController,
-                shineAnimation: _shineController,
-                onDraw: _draw,
-              ),
+              if (widget.packs.loading)
+                const Center(child: CircularProgressIndicator())
+              else ...[
+                if (library.installed.isEmpty) ...[
+                  const MessageBanner(
+                    icon: Icons.style_outlined,
+                    message: '当前使用默认卡面。可以在设置的「播放与家长控制」中导入卡包。',
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                _DrawPanel(
+                  result: _lastResult,
+                  drawnToday: _drawnToday,
+                  bonusDraws: _bonusDraws,
+                  pitySinceSsr: _pitySinceSsr,
+                  canDraw: _canDraw,
+                  drawing: _drawing,
+                  flipAnimation: _flipController,
+                  shineAnimation: _shineController,
+                  onDraw: _draw,
+                ),
+              ],
               const SizedBox(height: AppSpacing.xxl),
               SectionHeader(
                 title: '我的卡包',
                 trailing: Text(
-                  '已收集 ${owned.length} / ${localGachaCatalog.length}',
+                  '已收集 ${owned.length} / ${cards.length}',
                   style: TextStyle(color: tokens.textSecondary),
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
+              if (series.length > 1) ...[
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('全部系列'),
+                      selected: selectedSeries == null,
+                      onSelected: (_) => setState(() => _series = null),
+                    ),
+                    for (final name in series)
+                      ChoiceChip(
+                        label: Text(name),
+                        selected: selectedSeries == name,
+                        onSelected: (selected) =>
+                            setState(() => _series = selected ? name : null),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
               if (owned.isEmpty)
-                _EmptyPack()
+                _EmptyPack(filtered: selectedSeries != null)
               else
                 _OwnedGrid(ownedCards: owned),
             ]),
@@ -451,7 +504,8 @@ class _FlipCard extends StatelessWidget {
       animation: flipAnimation,
       builder: (context, _) {
         final angle = flipAnimation.value * math.pi;
-        final showFront = flipAnimation.value >= 0.5;
+        final card = result?.card;
+        final showFront = flipAnimation.value >= 0.5 && card != null;
         return AnimatedBuilder(
           animation: shineAnimation,
           builder: (context, _) {
@@ -467,7 +521,7 @@ class _FlipCard extends StatelessWidget {
                       ? Transform(
                           alignment: Alignment.center,
                           transform: Matrix4.identity()..rotateY(math.pi),
-                          child: _CardFace(card: result?.card),
+                          child: _CardFace(card: card),
                         )
                       : const _QuestionCard(),
                 ),
@@ -582,13 +636,13 @@ class _QuestionCard extends StatelessWidget {
 class _CardFace extends StatelessWidget {
   const _CardFace({required this.card, this.compact = false});
 
-  final GachaCard? card;
+  final GachaCard card;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    final actual = card ?? localGachaCatalog.first;
+    final actual = card;
     final rarityColor = _rarityColor(actual.rarity);
     return InkWell(
       borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
@@ -651,35 +705,69 @@ void _openCardPreview(BuildContext context, GachaCard card) {
     context: context,
     builder: (dialogContext) {
       final tokens = AppTokens.of(dialogContext);
+      final text = Theme.of(dialogContext).textTheme;
       return Dialog(
-        backgroundColor: Colors.transparent,
+        backgroundColor: tokens.surface,
         insetPadding: const EdgeInsets.all(AppSpacing.xl),
-        child: Stack(
-          alignment: Alignment.topRight,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520, maxHeight: 760),
-              child: ClipRRect(
-                borderRadius: const BorderRadius.all(
-                  Radius.circular(AppRadius.lg),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(card.name, style: text.headlineSmall),
+                        ),
+                        IconButton(
+                          tooltip: '关闭卡片详情',
+                          onPressed: () => Navigator.of(dialogContext).pop(),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    ClipRRect(
+                      borderRadius: const BorderRadius.all(
+                        Radius.circular(AppRadius.lg),
+                      ),
+                      child: SizedBox(
+                        height: math.min(constraints.maxHeight * 0.55, 460),
+                        child: _CardArtwork(
+                          card: card,
+                          rarityColor: _rarityColor(card.rarity),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Wrap(
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        Text(card.series),
+                        Text(card.rarity.label),
+                        Text('攻击 ${card.attack}'),
+                        Text('防御 ${card.defense}'),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(card.skillName, style: text.titleMedium),
+                    Text(
+                      card.skillDescription,
+                      style: text.bodyMedium?.copyWith(
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
-                child: _CardArtwork(
-                  card: card,
-                  rarityColor: _rarityColor(card.rarity),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              child: IconButton.filledTonal(
-                style: IconButton.styleFrom(
-                  backgroundColor: tokens.surface.withValues(alpha: 0.84),
-                ),
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                icon: const Icon(Icons.close_rounded),
-              ),
-            ),
-          ],
+              );
+            },
+          ),
         ),
       );
     },
@@ -694,7 +782,7 @@ class _CardArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final asset = card.imageAsset;
+    final path = card.imagePath;
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -706,10 +794,10 @@ class _CardArtwork extends StatelessWidget {
           ],
         ),
       ),
-      child: asset == null
+      child: path == null
           ? _FallbackArtwork(card: card)
-          : Image.asset(
-              asset,
+          : Image.file(
+              File(path),
               fit: BoxFit.contain,
               errorBuilder: (context, error, stackTrace) =>
                   _FallbackArtwork(card: card),
@@ -841,6 +929,10 @@ class _OwnedGrid extends StatelessWidget {
 }
 
 class _EmptyPack extends StatelessWidget {
+  const _EmptyPack({required this.filtered});
+
+  final bool filtered;
+
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
@@ -861,7 +953,7 @@ class _EmptyPack extends StatelessWidget {
           const SizedBox(width: AppSpacing.lg),
           Expanded(
             child: Text(
-              '还没有卡片，点击上方问号卡开始抽取。',
+              filtered ? '还没有收集到这个系列的卡片。' : '还没有卡片，点击上方问号卡开始抽取。',
               style: TextStyle(color: tokens.textSecondary),
             ),
           ),

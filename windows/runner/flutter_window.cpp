@@ -16,6 +16,32 @@
 namespace {
 
 constexpr wchar_t kFlutterWindowProperty[] = L"MovieHub.FlutterWindow";
+constexpr UINT_PTR kGamepadTimer = 0x4D48;
+constexpr UINT_PTR kGameTimer = 0x4D47;
+
+const flutter::EncodableValue* Argument(const flutter::EncodableMap& args,
+                                         const char* key) {
+  const auto found = args.find(flutter::EncodableValue(key));
+  return found == args.end() ? nullptr : &found->second;
+}
+
+std::optional<int64_t> IntegerArgument(const flutter::EncodableValue* value) {
+  if (const auto* int32_value = std::get_if<int32_t>(value)) {
+    return *int32_value;
+  }
+  if (const auto* int64_value = std::get_if<int64_t>(value)) {
+    return *int64_value;
+  }
+  return std::nullopt;
+}
+
+std::optional<COLORREF> ColorArgument(const flutter::EncodableValue* value) {
+  const auto rgb = IntegerArgument(value);
+  if (!rgb || *rgb < 0 || *rgb > 0xFFFFFF) {
+    return std::nullopt;
+  }
+  return RGB((*rgb >> 16) & 0xFF, (*rgb >> 8) & 0xFF, *rgb & 0xFF);
+}
 
 constexpr int kPatternSize = 16;
 constexpr int kPixelScale = 2;
@@ -143,6 +169,19 @@ bool FlutterWindow::OnCreate() {
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
         const std::string& method = call.method_name();
+        if (method == "localDrives") {
+          flutter::EncodableList drives;
+          const DWORD mask = GetLogicalDrives();
+          for (unsigned index = 0; index < 26; ++index) {
+            if ((mask & (1UL << index)) != 0) {
+              std::string path = "A:\\";
+              path[0] = static_cast<char>('A' + index);
+              drives.emplace_back(path);
+            }
+          }
+          result->Success(flutter::EncodableValue(std::move(drives)));
+          return;
+        }
         if (method == "minimize") {
           ShowWindow(GetHandle(), SW_MINIMIZE);
           result->Success();
@@ -187,6 +226,65 @@ bool FlutterWindow::OnCreate() {
         result->Success();
       });
 
+  gamepad_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "moviehub/gamepad",
+          &flutter::StandardMethodCodec::GetInstance());
+  SetTimer(GetHandle(), kGamepadTimer, 25, nullptr);
+
+  games_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "moviehub/games",
+          &flutter::StandardMethodCodec::GetInstance());
+  games_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() == "activate") {
+          result->Success(flutter::EncodableValue(game_process_.Activate()));
+          return;
+        }
+        if (call.method_name() != "launch") {
+          result->NotImplemented();
+          return;
+        }
+        const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+        if (!args) {
+          result->Error("invalid_arguments");
+          return;
+        }
+        const auto* id = std::get_if<std::string>(Argument(*args, "id"));
+        const auto* executable =
+            std::get_if<std::string>(Argument(*args, "executable"));
+        const auto* play_arg = Argument(*args, "playMilliseconds");
+        const auto play = IntegerArgument(play_arg);
+        const auto save = IntegerArgument(Argument(*args, "saveMilliseconds"));
+        if (!id || !executable || !save || *save != 60000 || !play_arg ||
+            (!play_arg->IsNull() &&
+             (!play || *play < 0 || *play > 36'000'000))) {
+          result->Error("invalid_arguments");
+          return;
+        }
+        if (game_process_.active()) {
+          result->Error("game_busy");
+          return;
+        }
+        if (!SetTimer(GetHandle(), kGameTimer, 200, nullptr)) {
+          result->Error("watchdog_unavailable");
+          return;
+        }
+        const DWORD error = game_process_.Start(
+            *id, *executable, play, *save,
+            ColorArgument(Argument(*args, "backgroundRgb")),
+            ColorArgument(Argument(*args, "foregroundRgb")));
+        if (error != ERROR_SUCCESS) {
+          KillTimer(GetHandle(), kGameTimer);
+          result->Error("game_start", std::to_string(error));
+          return;
+        }
+        result->Success();
+      });
+
   // Receive WM_WTSSESSION_CHANGE for this session (screen lock/unlock).
   WTSRegisterSessionNotification(GetHandle(), NOTIFY_FOR_THIS_SESSION);
 
@@ -203,6 +301,13 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (GetHandle()) {
+    KillTimer(GetHandle(), kGamepadTimer);
+    KillTimer(GetHandle(), kGameTimer);
+  }
+  gamepad_channel_ = nullptr;
+  games_channel_ = nullptr;
+  game_process_.Close();
   WTSUnRegisterSessionNotification(GetHandle());
   if (flutter_view_window_) {
     if (original_flutter_view_proc_ && IsWindow(flutter_view_window_)) {
@@ -232,6 +337,28 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_TIMER && wparam == kGamepadTimer && gamepad_channel_) {
+    gamepad_.Poll(GetForegroundWindow() == hwnd, [this](const char* button) {
+      gamepad_channel_->InvokeMethod(button, nullptr);
+    });
+    return 0;
+  }
+  if (message == WM_TIMER && wparam == kGameTimer && games_channel_) {
+    if (const auto exit = game_process_.Poll(hwnd)) {
+      KillTimer(hwnd, kGameTimer);
+      flutter::EncodableMap payload{
+          {flutter::EncodableValue("id"), flutter::EncodableValue(exit->id)},
+          {flutter::EncodableValue("elapsedMilliseconds"),
+           flutter::EncodableValue(exit->elapsed_milliseconds)},
+          {flutter::EncodableValue("forced"),
+           flutter::EncodableValue(exit->forced)},
+      };
+      games_channel_->InvokeMethod(
+          "exited", std::make_unique<flutter::EncodableValue>(std::move(payload)));
+    }
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

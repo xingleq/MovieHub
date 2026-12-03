@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moviehub/app/app_section.dart';
 import 'package:moviehub/app/settings_controller.dart';
 import 'package:moviehub/core/settings/app_settings_store.dart';
 import 'package:moviehub/core/settings/holiday_calendar.dart';
@@ -68,6 +69,58 @@ void main() {
     ]
   }
   ''';
+
+  test('顶部栏目开关并发保存，重启后按可见栏目循环', () async {
+    final directory = await Directory.systemTemp.createTemp('moviehub-nav-');
+    addTearDown(() => directory.delete(recursive: true));
+    final store = AppSettingsStore(storageDirectory: directory);
+    final controller = SettingsController(
+      store: store,
+      holidayCalendar: _FakeHolidayCalendar(payload),
+      startupService: _FakeStartupService(),
+      now: () => DateTime(2026, 1, 4),
+    );
+    addTearDown(controller.dispose);
+    await controller.load();
+    expect(controller.visibleSections, AppSection.values);
+
+    await Future.wait([
+      controller.setSectionVisible(AppSection.anime, false),
+      controller.setSectionVisible(AppSection.gacha, false),
+      controller.setSectionVisible(AppSection.home, false),
+      controller.setSectionVisible(AppSection.settings, false),
+    ]);
+
+    final restored = SettingsController(
+      store: AppSettingsStore(storageDirectory: directory),
+      holidayCalendar: _FakeHolidayCalendar(payload),
+      startupService: _FakeStartupService(),
+      now: () => DateTime(2026, 1, 4),
+    );
+    addTearDown(restored.dispose);
+    await restored.load();
+    final sections = restored.visibleSections;
+    expect(sections, [
+      AppSection.home,
+      AppSection.games,
+      AppSection.movies,
+      AppSection.tv,
+      AppSection.favorites,
+      AppSection.settings,
+    ]);
+    expect(
+      AppSectionPresentation.step(sections, AppSection.home, 1),
+      AppSection.games,
+    );
+    expect(
+      AppSectionPresentation.step(sections, AppSection.home, -1),
+      AppSection.settings,
+    );
+    expect(
+      AppSectionPresentation.step(sections, AppSection.settings, 1),
+      AppSection.home,
+    );
+  });
 
   test('只累计实际播放时长，暂停不计时且完成后才扣次数', () async {
     final directory = await Directory.systemTemp.createTemp(

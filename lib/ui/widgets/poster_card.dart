@@ -6,6 +6,7 @@ import '../../theme/app_assets.dart';
 import '../../theme/app_tokens.dart';
 import '../catalog/catalog_options.dart';
 import 'cached_tmdb_image.dart';
+import 'gamepad_actions.dart';
 import 'hoverable.dart';
 import 'poster_play_button.dart';
 import 'poster_placeholder.dart';
@@ -45,145 +46,161 @@ class PosterCard extends StatelessWidget {
       stripeValue = rep.playbackProgress;
     }
 
-    final card = Hoverable(
-      onActivate: onOpenDetail,
-      builder: (context, hovered) {
-        return GestureDetector(
-          onTap: onOpenDetail,
-          onDoubleTap: onPlay,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AspectRatio(
-                aspectRatio: 2 / 3,
-                child: AnimatedContainer(
-                  duration: AppDurations.hover,
-                  decoration: BoxDecoration(
-                    color: tokens.surface,
-                    borderRadius: const BorderRadius.all(
-                      Radius.circular(AppRadius.md),
-                    ),
-                    border: Border.all(
-                      color: hovered ? tokens.accent : tokens.cardBorder,
-                      width: hovered ? 3 : 2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: tokens.accent.withValues(
-                          alpha: hovered ? 0.24 : 0.1,
-                        ),
-                        blurRadius: hovered ? 28 : 18,
-                        offset: Offset(0, hovered ? 10 : 6),
-                      ),
-                    ],
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.all(hovered ? 3 : 2),
-                    child: ClipRRect(
+    final card = Actions(
+      actions: {
+        GamepadPrimaryIntent: CallbackAction<GamepadPrimaryIntent>(
+          onInvoke: (_) {
+            onPlay();
+            return null;
+          },
+        ),
+        GamepadDetailsIntent: CallbackAction<GamepadDetailsIntent>(
+          onInvoke: (_) {
+            onOpenDetail();
+            return null;
+          },
+        ),
+      },
+      child: Hoverable(
+        onActivate: onOpenDetail,
+        builder: (context, hovered) {
+          return GestureDetector(
+            onTap: onOpenDetail,
+            onDoubleTap: onPlay,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AspectRatio(
+                  aspectRatio: 2 / 3,
+                  child: AnimatedContainer(
+                    duration: AppDurations.hover,
+                    decoration: BoxDecoration(
+                      color: tokens.surface,
                       borderRadius: const BorderRadius.all(
-                        Radius.circular(AppRadius.sm),
+                        Radius.circular(AppRadius.md),
                       ),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          AnimatedScale(
-                            scale: hovered ? 1.04 : 1.0,
-                            duration: AppDurations.hover,
-                            curve: Curves.easeOutBack,
-                            child: _PosterImage(posterPath: rep.posterPath),
+                      border: Border.all(
+                        color: hovered ? tokens.accent : tokens.cardBorder,
+                        width: hovered ? 3 : 2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: tokens.accent.withValues(
+                            alpha: hovered ? 0.24 : 0.1,
                           ),
-                          AnimatedOpacity(
-                            opacity: hovered ? 1 : 0,
-                            duration: AppDurations.hover,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Colors.black.withValues(alpha: 0.18),
-                                    Colors.black.withValues(alpha: 0.65),
-                                  ],
+                          blurRadius: hovered ? 28 : 18,
+                          offset: Offset(0, hovered ? 10 : 6),
+                        ),
+                      ],
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.all(hovered ? 3 : 2),
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(AppRadius.sm),
+                        ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            AnimatedScale(
+                              scale: hovered ? 1.04 : 1.0,
+                              duration: AppDurations.hover,
+                              curve: Curves.easeOutBack,
+                              child: _PosterImage(posterPath: rep.posterPath),
+                            ),
+                            AnimatedOpacity(
+                              opacity: hovered ? 1 : 0,
+                              duration: AppDurations.hover,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.black.withValues(alpha: 0.18),
+                                      Colors.black.withValues(alpha: 0.65),
+                                    ],
+                                  ),
+                                ),
+                                child: Center(
+                                  child: PosterPlayButton(onPressed: onPlay),
                                 ),
                               ),
-                              child: Center(
-                                child: PosterPlayButton(onPressed: onPlay),
-                              ),
                             ),
-                          ),
-                          if (rep.voteAverage != null && rep.voteAverage! > 0)
+                            if (rep.voteAverage != null && rep.voteAverage! > 0)
+                              Positioned(
+                                top: AppSpacing.sm,
+                                right: AppSpacing.sm,
+                                child: _RatingChip(score: rep.voteAverage!),
+                              ),
                             Positioned(
                               top: AppSpacing.sm,
-                              right: AppSpacing.sm,
-                              child: _RatingChip(score: rep.voteAverage!),
-                            ),
-                          Positioned(
-                            top: AppSpacing.sm,
-                            left: AppSpacing.sm,
-                            child: Column(
-                              children: [
-                                if (watched)
-                                  const _CornerBadge(
-                                    child: Icon(
-                                      Icons.check,
-                                      size: 14,
-                                      color: Color(0xFF7CE38B),
+                              left: AppSpacing.sm,
+                              child: Column(
+                                children: [
+                                  if (watched)
+                                    const _CornerBadge(
+                                      child: Icon(
+                                        Icons.check,
+                                        size: 14,
+                                        color: Color(0xFF7CE38B),
+                                      ),
                                     ),
-                                  ),
-                                if (group.anyFavorite) ...[
-                                  if (watched) const SizedBox(height: 4),
-                                  const _CornerBadge(
-                                    child: Icon(
-                                      Icons.favorite,
-                                      size: 14,
-                                      color: Color(0xFFFF6B81),
+                                  if (group.anyFavorite) ...[
+                                    if (watched) const SizedBox(height: 4),
+                                    const _CornerBadge(
+                                      child: Icon(
+                                        Icons.favorite,
+                                        size: 14,
+                                        color: Color(0xFFFF6B81),
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ],
-                              ],
-                            ),
-                          ),
-                          if (group.isSeries)
-                            Positioned(
-                              right: AppSpacing.sm,
-                              bottom: AppSpacing.sm + 6,
-                              child: _EpisodeCountChip(group: group),
-                            ),
-                          if (stripeValue != null)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: _ProgressStripe(
-                                progress: stripeValue,
-                                accent: tokens.accent,
                               ),
                             ),
-                        ],
+                            if (group.isSeries)
+                              Positioned(
+                                right: AppSpacing.sm,
+                                bottom: AppSpacing.sm + 6,
+                                child: _EpisodeCountChip(group: group),
+                              ),
+                            if (stripeValue != null)
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                child: _ProgressStripe(
+                                  progress: stripeValue,
+                                  accent: tokens.accent,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                group.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                _metadataLine(group),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: tokens.textSecondary, fontSize: 12),
-              ),
-            ],
-          ),
-        );
-      },
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  group.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _metadataLine(group),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: tokens.textSecondary, fontSize: 12),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
 
     if (width == null) {

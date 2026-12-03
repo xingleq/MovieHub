@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 
 import '../core/images/image_cache_store.dart';
 import '../core/settings/app_settings_store.dart';
 import '../core/settings/holiday_calendar.dart';
 import '../core/system/platform_services.dart';
+import 'app_section.dart';
 
 /// Owns every user preference: TMDB connection, playback defaults,
 /// appearance and system integration. Split from the library state so that
@@ -37,6 +37,7 @@ class SettingsController extends ChangeNotifier {
   var _themeMode = 'light';
   var _launchAtStartup = false;
   var _autoScanEnabled = true;
+  var _hiddenSections = <String>{};
   var _watchLimitMinutes = 45;
   var _breakMinutes = 10;
   var _screenTimePasswordHash = '';
@@ -70,6 +71,11 @@ class SettingsController extends ChangeNotifier {
   String get themeMode => _themeMode;
   bool get launchAtStartup => _launchAtStartup;
   bool get autoScanEnabled => _autoScanEnabled;
+  bool isSectionVisible(AppSection section) =>
+      !section.canHide || !_hiddenSections.contains(section.name);
+
+  List<AppSection> get visibleSections =>
+      AppSection.values.where(isSectionVisible).toList(growable: false);
 
   /// Whether playback time is currently accumulating. Read by
   /// [LibraryController] so an automatic rescan never competes with a movie
@@ -221,6 +227,7 @@ class SettingsController extends ChangeNotifier {
       _themeMode = settings.themeMode;
       _launchAtStartup = settings.launchAtStartup;
       _autoScanEnabled = settings.autoScanEnabled;
+      _hiddenSections = Set.of(settings.hiddenSections);
       _watchLimitMinutes = settings.watchLimitMinutes;
       _breakMinutes = settings.breakMinutes;
       _screenTimePasswordHash = settings.screenTimePasswordHash;
@@ -269,6 +276,7 @@ class SettingsController extends ChangeNotifier {
       themeMode: _themeMode,
       launchAtStartup: _launchAtStartup,
       autoScanEnabled: _autoScanEnabled,
+      hiddenSections: Set.unmodifiable(_hiddenSections),
       watchLimitMinutes: _watchLimitMinutes,
       breakMinutes: _breakMinutes,
       screenTimePasswordHash: _screenTimePasswordHash,
@@ -317,6 +325,25 @@ class SettingsController extends ChangeNotifier {
     _themeMode = themeMode;
     await _store.save(_current);
     notifyListeners();
+  }
+
+  Future<void> setSectionVisible(AppSection section, bool visible) async {
+    if (!section.canHide || isSectionVisible(section) == visible) {
+      return;
+    }
+    if (visible) {
+      _hiddenSections.remove(section.name);
+    } else {
+      _hiddenSections.add(section.name);
+    }
+    _error = null;
+    notifyListeners();
+    try {
+      await _store.save(_current);
+    } catch (error) {
+      _error = '保存顶部导航失败：$error';
+      notifyListeners();
+    }
   }
 
   /// Toggles filesystem watching of the media roots. [LibraryController]
@@ -671,25 +698,11 @@ class SettingsController extends ChangeNotifier {
     return hash.toRadixString(16).padLeft(8, '0');
   }
 
-  /// Lets the user pick a local wallpaper image shown behind the whole app.
-  Future<void> pickBackgroundImage() async {
-    final result = await FilePicker.platform.pickFiles(
-      dialogTitle: '选择背景图片',
-      type: FileType.image,
-      lockParentWindow: true,
-    );
-    final path = result?.files.single.path;
-    if (path == null || path.trim().isEmpty) {
-      return;
-    }
-    await _saveBackgroundImage(path);
-  }
-
   Future<void> clearBackgroundImage() async {
-    await _saveBackgroundImage('');
+    await saveBackgroundImage('');
   }
 
-  Future<void> _saveBackgroundImage(String path) async {
+  Future<void> saveBackgroundImage(String path) async {
     _backgroundImagePath = path;
     await _store.save(_current);
     notifyListeners();

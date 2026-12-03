@@ -16,8 +16,7 @@ class GamePreferences {
     this.restMinutes = 10,
     this.unlimitedPlay = false,
     this.openGames = false,
-    this.igdbClientId = '',
-    this.igdbClientSecret = '',
+    this.rawgApiKey = '',
   });
 
   factory GamePreferences.fromJson(Map<String, Object?> json) =>
@@ -28,8 +27,7 @@ class GamePreferences {
         restMinutes: (json['restMinutes'] as int? ?? 10).clamp(1, 600),
         unlimitedPlay: json['unlimitedPlay'] == true,
         openGames: json['openGames'] == true,
-        igdbClientId: json['igdbClientId'] as String? ?? '',
-        igdbClientSecret: json['igdbClientSecret'] as String? ?? '',
+        rawgApiKey: json['rawgApiKey'] as String? ?? '',
       );
 
   final String root;
@@ -38,8 +36,7 @@ class GamePreferences {
   final int restMinutes;
   final bool unlimitedPlay;
   final bool openGames;
-  final String igdbClientId;
-  final String igdbClientSecret;
+  final String rawgApiKey;
 
   GamePreferences copyWith({
     String? root,
@@ -48,8 +45,7 @@ class GamePreferences {
     int? restMinutes,
     bool? unlimitedPlay,
     bool? openGames,
-    String? igdbClientId,
-    String? igdbClientSecret,
+    String? rawgApiKey,
   }) => GamePreferences(
     root: root ?? this.root,
     roundMinutes: roundMinutes ?? this.roundMinutes,
@@ -57,8 +53,7 @@ class GamePreferences {
     restMinutes: restMinutes ?? this.restMinutes,
     unlimitedPlay: unlimitedPlay ?? this.unlimitedPlay,
     openGames: openGames ?? this.openGames,
-    igdbClientId: igdbClientId ?? this.igdbClientId,
-    igdbClientSecret: igdbClientSecret ?? this.igdbClientSecret,
+    rawgApiKey: rawgApiKey ?? this.rawgApiKey,
   );
 
   Map<String, Object?> toJson() => {
@@ -68,8 +63,7 @@ class GamePreferences {
     'restMinutes': restMinutes,
     'unlimitedPlay': unlimitedPlay,
     'openGames': openGames,
-    'igdbClientId': igdbClientId,
-    'igdbClientSecret': igdbClientSecret,
+    'rawgApiKey': rawgApiKey,
   };
 }
 

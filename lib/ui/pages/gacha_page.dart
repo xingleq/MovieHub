@@ -215,7 +215,7 @@ class _GachaPageState extends State<GachaPage> with TickerProviderStateMixin {
                 if (library.installed.isEmpty) ...[
                   const MessageBanner(
                     icon: Icons.style_outlined,
-                    message: '当前使用默认卡面。可以在设置的「播放与家长控制」中导入卡包。',
+                    message: '当前使用默认卡面。可在「设置 → 抽卡 → 导入卡包」添加卡面。',
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],

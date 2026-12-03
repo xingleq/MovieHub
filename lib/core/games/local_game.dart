@@ -16,10 +16,22 @@ class GameInstallation {
   final String? backdrop;
 }
 
+/// Older sources identify saved metadata only. New matches use RAWG.
+enum GameMetadataSource {
+  igdb('IGDB'),
+  theGamesDb('TheGamesDB'),
+  rawg('RAWG');
+
+  const GameMetadataSource(this.label);
+
+  final String label;
+}
+
 class GameMetadata {
   const GameMetadata({
     required this.id,
     required this.title,
+    this.source = GameMetadataSource.rawg,
     this.description = '',
     this.platforms = '',
     this.year,
@@ -30,6 +42,10 @@ class GameMetadata {
   factory GameMetadata.fromJson(Map<String, Object?> json) => GameMetadata(
     id: json['id'] as int,
     title: json['title'] as String,
+    source: GameMetadataSource.values.firstWhere(
+      (source) => source.name == json['source'],
+      orElse: () => GameMetadataSource.igdb,
+    ),
     description: json['description'] as String? ?? '',
     platforms: json['platforms'] as String? ?? '',
     year: json['year'] as int?,
@@ -39,6 +55,7 @@ class GameMetadata {
 
   final int id;
   final String title;
+  final GameMetadataSource source;
   final String description;
   final String platforms;
   final int? year;
@@ -48,6 +65,7 @@ class GameMetadata {
   Map<String, Object?> toJson() => {
     'id': id,
     'title': title,
+    'source': source.name,
     'description': description,
     'platforms': platforms,
     'year': year,

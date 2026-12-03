@@ -103,16 +103,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (!mounted) {
       return;
     }
+    unawaited(_library.load());
     await _games.load();
     if (!mounted) {
       return;
     }
     if (_section == AppSection.home &&
+        !_hasDetail &&
+        _playerItem == null &&
         _games.preferences.openGames &&
         _settings.isSectionVisible(AppSection.games)) {
       _goToSection(AppSection.games);
     }
-    await _library.load();
   }
 
   @override
@@ -973,7 +975,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         onGoToSettings: () {
           unawaited(_requestSection(AppSection.settings));
         },
-        games: _games.visibleGames.where((game) => game.canLaunch).toList(),
+        games: _games.visibleGames,
+        scanningGames: _games.scanning,
+        hasGameRoot: _games.preferences.root.isNotEmpty,
         onPlayGame: _playGame,
         onOpenGame: (game) => unawaited(_openGameDetails(game)),
         gameMessage: _games.error ?? _games.notice,

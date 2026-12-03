@@ -20,6 +20,43 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('旧设置升级后保留 RAWG、游戏目录和时限，保存时移除停用凭据', () {
+    final old = GamePreferences.fromJson({
+      'root': 'games',
+      'unlimitedPlay': true,
+      'rawgApiKey': 'example-key',
+      'igdbClientId': 'example-id',
+      'igdbClientSecret': 'example-secret',
+      'theGamesDbApiKey': 'example-old-key',
+    });
+    store.savePreferences(old);
+    final loaded = store.loadPreferences();
+    expect(loaded.rawgApiKey, 'example-key');
+    expect(loaded.root, 'games');
+    expect(loaded.unlimitedPlay, isTrue);
+    for (final key in [
+      'igdbClientId',
+      'igdbClientSecret',
+      'theGamesDbApiKey',
+    ]) {
+      expect(loaded.toJson().containsKey(key), isFalse);
+    }
+  });
+
+  test('旧资料按原来源显示，重新匹配后保存 RAWG 来源', () {
+    for (final source in [null, 'theGamesDb', 'rawg']) {
+      final match = GameMetadata.fromJson({
+        'id': 42,
+        'title': 'Game',
+        if (source != null) 'source': source,
+      });
+      store.setMetadata('sample', match);
+      final saved = store.loadRecords()['sample']!.metadata!;
+      expect(saved.source.name, source ?? 'igdb');
+      expect(saved.title, 'Game');
+    }
+  });
+
   test('同一个子目录的候选 EXE 归为一款游戏，确认记录随换盘保留', () async {
     final oldRoot = Directory(p.join(directory.path, 'old'));
     final setup = File(p.join(oldRoot.path, '游戏甲', 'Bin', '启动.EXE'));

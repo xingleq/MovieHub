@@ -67,6 +67,19 @@ abstract interface class ShellIntegration {
   Future<void> revealInFileManager(String path);
 }
 
+abstract interface class WebLinks {
+  Future<void> openHttps(Uri uri);
+}
+
+class UnsupportedWebLinks implements WebLinks {
+  const UnsupportedWebLinks();
+
+  @override
+  Future<void> openHttps(Uri uri) async {
+    throw UnsupportedError('当前平台无法打开网页。');
+  }
+}
+
 /// Application-local mouse cursor styling.
 ///
 /// Windows uses an application-local pixel pickaxe inside MovieHub. The player
@@ -153,11 +166,13 @@ class PlatformServices {
     GamepadInput? gamepad,
     GameLauncher? games,
     FileLocations? fileLocations,
+    WebLinks? webLinks,
   }) : cursor = cursor ?? const NoopCursorService(),
        videoOutput = videoOutput ?? const HardwareVideoOutputPolicy(),
        gamepad = gamepad ?? const NoopGamepadInput(),
        games = games ?? const UnsupportedGameLauncher(),
-       fileLocations = fileLocations ?? const GenericFileLocations();
+       fileLocations = fileLocations ?? const GenericFileLocations(),
+       webLinks = webLinks ?? const UnsupportedWebLinks();
 
   final WindowControls windowControls;
   final SessionEvents sessionEvents;
@@ -169,6 +184,7 @@ class PlatformServices {
   final GamepadInput gamepad;
   final GameLauncher games;
   final FileLocations fileLocations;
+  final WebLinks webLinks;
 
   /// Process-wide bundle, lazily created for the running OS. Tests may
   /// replace it wholesale.
@@ -176,17 +192,19 @@ class PlatformServices {
 
   static PlatformServices forCurrentPlatform() {
     if (Platform.isWindows) {
+      final shell = WindowsShellIntegration();
       return PlatformServices(
         windowControls: WindowsWindowControls(),
         sessionEvents: WindowsSessionEvents(),
         startup: WindowsStartupService(),
         paths: WindowsAppPaths(),
-        shell: WindowsShellIntegration(),
+        shell: shell,
         cursor: WindowsCursorService(),
         videoOutput: const WindowsVideoOutputPolicy(),
         gamepad: WindowsGamepadInput(),
         games: WindowsGameLauncher(),
         fileLocations: WindowsFileLocations(),
+        webLinks: shell,
       );
     }
     if (Platform.isMacOS) {

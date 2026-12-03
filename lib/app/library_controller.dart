@@ -63,6 +63,7 @@ class LibraryController extends ChangeNotifier {
   var _roots = <String>[];
   var _items = <MediaItem>[];
   List<MediaGroup>? _groupsCache;
+  List<MediaItem>? _homeShelfCache;
   var _skippedPaths = <String>[];
   var _loading = true;
   var _scanning = false;
@@ -191,7 +192,10 @@ class LibraryController extends ChangeNotifier {
   /// Home shelf items: merge recent playback with library items. If there's
   /// playback history, insert those items at the front and fill remaining
   /// slots with items from the library; otherwise return the first 8 items.
-  List<MediaItem> get homeShelfItems {
+  List<MediaItem> get homeShelfItems =>
+      _homeShelfCache ??= List.unmodifiable(_buildHomeShelfItems());
+
+  List<MediaItem> _buildHomeShelfItems() {
     const maxItems = 8;
 
     if (_items.isEmpty) {
@@ -234,7 +238,7 @@ class LibraryController extends ChangeNotifier {
       addIfNewGroup(item);
     }
 
-    return result.toList(growable: false);
+    return result;
   }
 
   MediaItem? itemByIdentity(MediaIdentity identity) {
@@ -370,6 +374,7 @@ class LibraryController extends ChangeNotifier {
   void _setItems(List<MediaItem> items) {
     _items = items;
     _groupsCache = null;
+    _homeShelfCache = null;
   }
 
   /// Merges [updated] into the item list (matched by source id + path) and persists

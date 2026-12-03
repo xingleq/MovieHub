@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 import '../core/games/game_budget.dart';
 import '../core/games/game_library_store.dart';
 import '../core/games/game_scanner.dart';
-import '../core/games/igdb_client.dart';
 import '../core/games/local_game.dart';
+import '../core/games/rawg_client.dart';
 import '../core/system/platform_services.dart';
 
 class GameLibraryController extends ChangeNotifier {
@@ -16,12 +16,12 @@ class GameLibraryController extends ChangeNotifier {
     GameLibraryStore? store,
     GameScanner? scanner,
     GameLauncher? launcher,
-    IgdbClient? metadataClient,
+    RawgClient? rawgClient,
     DateTime Function()? now,
   }) : _store = store ?? GameLibraryStore(),
        _scanner = scanner ?? const GameScanner(),
        _launcher = launcher ?? PlatformServices.instance.games,
-       _metadataClient = metadataClient ?? IgdbClient(),
+       _rawgClient = rawgClient ?? RawgClient(),
        _now = now ?? DateTime.now {
     _exits = _launcher.exits.listen(_onExit);
   }
@@ -29,7 +29,7 @@ class GameLibraryController extends ChangeNotifier {
   final GameLibraryStore _store;
   final GameScanner _scanner;
   final GameLauncher _launcher;
-  final IgdbClient _metadataClient;
+  final RawgClient _rawgClient;
   final DateTime Function() _now;
   late final StreamSubscription<GameExit> _exits;
   var _preferences = const GamePreferences();
@@ -114,10 +114,14 @@ class GameLibraryController extends ChangeNotifier {
     if (playing) {
       return;
     }
-    _change('保存游戏设置', () {
+    try {
       _store.savePreferences(preferences);
       _preferences = preferences;
-    });
+      _error = null;
+    } catch (error) {
+      _error = '保存游戏设置失败：${_describe(error)}';
+    }
+    notifyListeners();
   }
 
   Future<void> activateGame() async {
@@ -151,11 +155,40 @@ class GameLibraryController extends ChangeNotifier {
     _change('保存游戏收藏', () => _store.setFavorite(game.id, !game.record.favorite));
   }
 
-  Future<List<GameMetadata>> searchMetadata(String title, {String proxy = ''}) {
-    return _metadataClient.search(
+  Future<List<GameMetadata>> searchMetadata(
+    String title, {
+    String proxy = '',
+  }) async {
+    if (_preferences.rawgApiKey.isEmpty) {
+      throw const FormatException('请先在「设置 → 资料匹配」配置 RAWG。');
+    }
+    return _rawgClient.search(
       title: title,
-      clientId: _preferences.igdbClientId,
-      clientSecret: _preferences.igdbClientSecret,
+      apiKey: _preferences.rawgApiKey,
+      proxy: proxy,
+    );
+  }
+
+  Future<List<GameMetadata>> testRawgConnection({
+    required String apiKey,
+    String proxy = '',
+  }) => _rawgClient.search(
+    title: 'Super Mario Odyssey',
+    apiKey: apiKey,
+    proxy: proxy,
+  );
+
+  Future<GameMetadata> completeMetadata(
+    GameMetadata game, {
+    String proxy = '',
+  }) async {
+    if (game.source != GameMetadataSource.rawg ||
+        _preferences.rawgApiKey.isEmpty) {
+      return game;
+    }
+    return _rawgClient.loadDetails(
+      game: game,
+      apiKey: _preferences.rawgApiKey,
       proxy: proxy,
     );
   }

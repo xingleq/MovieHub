@@ -9,6 +9,7 @@ import '../widgets/jelly_button.dart';
 import '../widgets/local_path_picker.dart';
 import '../widgets/message_banner.dart';
 import '../widgets/settings_action_row.dart';
+import 'rawg_attribution.dart';
 
 class GameDirectoryControls extends StatelessWidget {
   const GameDirectoryControls({
@@ -221,59 +222,147 @@ class _GameNumberDialogState extends State<_GameNumberDialog> {
   );
 }
 
-class IgdbCredentialsControls extends StatefulWidget {
-  const IgdbCredentialsControls({super.key, required this.games});
+class RawgApiKeyDialog extends StatefulWidget {
+  const RawgApiKeyDialog({super.key, required this.games, required this.proxy});
 
   final GameLibraryController games;
+  final String proxy;
 
   @override
-  State<IgdbCredentialsControls> createState() =>
-      _IgdbCredentialsControlsState();
+  State<RawgApiKeyDialog> createState() => _RawgApiKeyDialogState();
 }
 
-class _IgdbCredentialsControlsState extends State<IgdbCredentialsControls> {
-  late final _id = TextEditingController(
-    text: widget.games.preferences.igdbClientId,
+class _RawgApiKeyDialogState extends State<RawgApiKeyDialog> {
+  late final _apiKey = TextEditingController(
+    text: widget.games.preferences.rawgApiKey,
   );
-  late final _secret = TextEditingController(
-    text: widget.games.preferences.igdbClientSecret,
-  );
+  String? _error;
+  String? _testResult;
+  var _testing = false;
 
   @override
   void dispose() {
-    _id.dispose();
-    _secret.dispose();
+    _apiKey.dispose();
     super.dispose();
   }
 
+  void _save() {
+    final games = widget.games;
+    if (games.playing) {
+      setState(() => _error = '请先退出正在游玩的游戏。');
+      return;
+    }
+    final key = _apiKey.text.trim();
+    final preferences = games.preferences;
+    games.savePreferences(preferences.copyWith(rawgApiKey: key));
+    if (games.error case final String error) {
+      setState(() => _error = error);
+      return;
+    }
+    Navigator.pop(context);
+  }
+
+  Future<void> _testConnection() async {
+    final apiKey = _apiKey.text.trim();
+    if (apiKey.isEmpty) {
+      setState(() => _error = '请输入 RAWG API Key。');
+      return;
+    }
+    setState(() {
+      _error = null;
+      _testResult = null;
+      _testing = true;
+    });
+    try {
+      final matches = await widget.games.testRawgConnection(
+        apiKey: apiKey,
+        proxy: widget.proxy,
+      );
+      if (!mounted) {
+        return;
+      }
+      final sample =
+          matches
+              .where((game) => game.platforms == 'Nintendo Switch')
+              .firstOrNull ??
+          matches.firstOrNull;
+      final description = [
+        if (sample != null) sample.title,
+        if (sample != null && sample.platforms.isNotEmpty) sample.platforms,
+        if (sample?.year case final int year) '$year',
+      ].join(' · ');
+      setState(
+        () => _testResult = sample == null
+            ? '连接成功，示例查询没有返回游戏。'
+            : '连接成功，找到 $description。',
+      );
+    } on FormatException catch (error) {
+      if (mounted) {
+        setState(() => _error = error.message);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _testing = false);
+      }
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      TextField(
-        controller: _id,
-        enabled: !widget.games.playing,
-        decoration: const InputDecoration(labelText: 'Twitch 应用 Client ID'),
-      ),
-      const SizedBox(height: AppSpacing.sm),
-      TextField(
-        controller: _secret,
-        enabled: !widget.games.playing,
-        obscureText: true,
-        decoration: const InputDecoration(labelText: 'Twitch 应用 Client Secret'),
-      ),
-      const SizedBox(height: AppSpacing.md),
-      if (!widget.games.playing)
-        JellyButton(
-          icon: Icons.save_outlined,
-          label: '保存 IGDB 配置',
-          onPressed: () => widget.games.savePreferences(
-            widget.games.preferences.copyWith(
-              igdbClientId: _id.text.trim(),
-              igdbClientSecret: _secret.text.trim(),
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('游戏资料 · RAWG'),
+    scrollable: true,
+    content: SizedBox(
+      width: 460,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            autofocus: true,
+            enabled: !_testing,
+            controller: _apiKey,
+            obscureText: true,
+            decoration: InputDecoration(
+              labelText: 'RAWG API Key',
+              errorText: _error,
+              errorMaxLines: 3,
+              helperText: '清空后保存即可关闭此资料源',
             ),
+            onChanged: (_) {
+              if (_error != null || _testResult != null) {
+                setState(() {
+                  _error = null;
+                  _testResult = null;
+                });
+              }
+            },
+            onSubmitted: (_) => _save(),
           ),
-        ),
+          if (_testing || _testResult != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            Semantics(
+              liveRegion: true,
+              child: Text(_testResult ?? '正在查询 Super Mario Odyssey…'),
+            ),
+          ],
+          if (_testResult != null)
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: RawgAttribution(),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
+      FilledButton.tonal(
+        onPressed: _testing ? null : _testConnection,
+        child: const Text('测试连接'),
+      ),
+      FilledButton(onPressed: _testing ? null : _save, child: const Text('保存')),
     ],
   );
 }
@@ -307,6 +396,10 @@ class GameSetupList extends StatelessWidget {
                   : () => _manageGame(context, game.id),
             ),
           if (games.games.isEmpty) const Text('目录中还没有找到包含 EXE 的游戏文件夹。'),
+          if (games.games.any(
+            (game) => game.record.metadata?.source == GameMetadataSource.rawg,
+          ))
+            const RawgAttribution(),
         ],
       ),
     );
@@ -318,9 +411,6 @@ class GameSetupList extends StatelessWidget {
       listenable: games,
       builder: (context, _) {
         final game = games.games.where((game) => game.id == id).firstOrNull;
-        final credentials =
-            games.preferences.igdbClientId.isNotEmpty &&
-            games.preferences.igdbClientSecret.isNotEmpty;
         return AlertDialog(
           title: Text(game?.title ?? '游戏已移除'),
           scrollable: true,
@@ -351,13 +441,20 @@ class GameSetupList extends StatelessWidget {
                             : null,
                       ),
                       SettingsActionRow(
-                        title: '匹配 IGDB 资料',
-                        detail: credentials ? null : '请先在「资料匹配」设置 Twitch 应用凭据',
+                        title: '匹配 RAWG 资料',
+                        detail: games.preferences.rawgApiKey.isEmpty
+                            ? '请先在「设置 → 资料匹配」配置 RAWG'
+                            : null,
                         icon: Icons.search,
-                        onPressed: !credentials || games.playing
+                        onPressed:
+                            games.playing ||
+                                games.preferences.rawgApiKey.isEmpty
                             ? null
                             : () => _match(context, game),
                       ),
+                      if (game.record.metadata?.source ==
+                          GameMetadataSource.rawg)
+                        const RawgAttribution(),
                       if (games.error case final String error)
                         MessageBanner(
                           icon: Icons.error_outline,
@@ -406,6 +503,7 @@ class GameSetupList extends StatelessWidget {
       builder: (context) => _GameMatchDialog(
         game: game,
         search: (title) => games.searchMetadata(title, proxy: proxy),
+        complete: (game) => games.completeMetadata(game, proxy: proxy),
       ),
     );
     if (result != null && context.mounted) {
@@ -415,9 +513,14 @@ class GameSetupList extends StatelessWidget {
 }
 
 class _GameMatchDialog extends StatefulWidget {
-  const _GameMatchDialog({required this.game, required this.search});
+  const _GameMatchDialog({
+    required this.game,
+    required this.search,
+    required this.complete,
+  });
   final LocalGame game;
   final Future<List<GameMetadata>> Function(String title) search;
+  final Future<GameMetadata> Function(GameMetadata) complete;
 
   @override
   State<_GameMatchDialog> createState() => _GameMatchDialogState();
@@ -428,11 +531,23 @@ class _GameMatchDialogState extends State<_GameMatchDialog> {
     text: widget.game.installation.name,
   );
   Future<List<GameMetadata>>? _results;
+  var _loadingDetails = false;
 
   void _search() {
     final title = _query.text.trim();
-    if (title.isNotEmpty) {
+    if (title.isNotEmpty && !_loadingDetails) {
       setState(() => _results = widget.search(title));
+    }
+  }
+
+  Future<void> _select(GameMetadata game) async {
+    if (_loadingDetails) {
+      return;
+    }
+    setState(() => _loadingDetails = true);
+    game = await widget.complete(game);
+    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.pop(context, game);
     }
   }
 
@@ -444,7 +559,7 @@ class _GameMatchDialogState extends State<_GameMatchDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('匹配游戏资料'),
+    title: const Text('匹配 RAWG 资料'),
     content: SizedBox(
       width: 540,
       height: 360,
@@ -453,6 +568,7 @@ class _GameMatchDialogState extends State<_GameMatchDialog> {
           TextField(
             controller: _query,
             autofocus: true,
+            enabled: !_loadingDetails,
             maxLength: 128,
             decoration: const InputDecoration(labelText: '游戏名称'),
             onSubmitted: (_) => _search(),
@@ -461,6 +577,9 @@ class _GameMatchDialogState extends State<_GameMatchDialog> {
             child: FutureBuilder<List<GameMetadata>>(
               future: _results,
               builder: (context, snapshot) {
+                if (_loadingDetails) {
+                  return const Center(child: Text('正在获取游戏资料…'));
+                }
                 if (_results == null) {
                   return const Center(child: Text('搜索后选择对应的作品和平台。'));
                 }
@@ -490,7 +609,7 @@ class _GameMatchDialogState extends State<_GameMatchDialog> {
                             if (result.platforms.isNotEmpty) result.platforms,
                           ].join(' · '),
                         ),
-                        onTap: () => Navigator.pop(context, result),
+                        onTap: () => _select(result),
                       ),
                   ],
                 );
@@ -501,11 +620,13 @@ class _GameMatchDialogState extends State<_GameMatchDialog> {
       ),
     ),
     actions: [
+      if (_results != null) const RawgAttribution(),
       TextButton(
         onPressed: () => Navigator.pop(context),
         child: const Text('取消'),
       ),
-      JellyButton(icon: Icons.search, label: '搜索', onPressed: _search),
+      if (!_loadingDetails)
+        JellyButton(icon: Icons.search, label: '搜索', onPressed: _search),
     ],
   );
 }

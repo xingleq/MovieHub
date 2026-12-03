@@ -6,6 +6,7 @@ import '../../app/game_library_controller.dart';
 import '../../core/games/local_game.dart';
 import '../../theme/app_tokens.dart';
 import '../games/game_card.dart';
+import '../games/rawg_attribution.dart';
 import '../widgets/jelly_button.dart';
 import '../widgets/message_banner.dart';
 import '../widgets/section_header.dart';
@@ -116,6 +117,14 @@ class _GamesPageState extends State<GamesPage> {
                     onPressed: widget.onManage,
                     child: const Text('游戏管理'),
                   ),
+                  if (items.any(
+                        (game) =>
+                            game.record.metadata?.source ==
+                            GameMetadataSource.rawg,
+                      ) ||
+                      controller.activeGame?.record.metadata?.source ==
+                          GameMetadataSource.rawg)
+                    const RawgAttribution(),
                 ],
               ),
             ],
@@ -258,6 +267,8 @@ class GameDetailsDialog extends StatelessWidget {
                 aspectRatio: 16 / 9,
                 child: GameArtwork(game: game, backdrop: true),
               ),
+              if (metadata?.source == GameMetadataSource.rawg)
+                const RawgAttribution(),
             ],
           ),
         ),

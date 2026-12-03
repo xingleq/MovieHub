@@ -176,7 +176,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
 enum _SettingsCategory {
   library('本地库', '管理影视和游戏目录、扫描与启动文件。', AppAssets.mediaLibrary),
-  scraper('资料匹配', '配置 TMDB 和 IGDB 资料匹配。', AppAssets.scrape),
+  scraper('资料匹配', '配置影视和游戏的资料来源。', AppAssets.scrape),
   playback('播放与时长', '调整轨道偏好、影视和游戏时长及家长密码。', AppAssets.parentalControl),
   appearance('外观', '调整主题、背景和视觉风格。', AppAssets.appearance),
   gacha('抽卡', '导入卡包和管理抽卡次数。', AppAssets.appearance),
@@ -600,38 +600,38 @@ class _ScraperTab extends StatelessWidget {
               detail: settings.hasTmdbToken ? '已设置访问令牌' : '未设置访问令牌',
               onPressed: () => showDialog<void>(
                 context: context,
-                builder: (_) => _TmdbConnectionDialog(settings: settings),
+                builder: (_) => _ConnectionFieldDialog(settings: settings),
               ),
             ),
             if (games != null)
               SettingsActionRow(
-                title: '游戏资料 · IGDB',
+                title: '游戏资料 · RAWG',
                 icon: Icons.sports_esports_outlined,
-                detail:
-                    games.preferences.igdbClientId.isNotEmpty &&
-                        games.preferences.igdbClientSecret.isNotEmpty
-                    ? '已设置 Twitch 应用凭据'
-                    : '未设置 Twitch 应用凭据',
+                detail: games.preferences.rawgApiKey.isEmpty
+                    ? '未设置 API Key'
+                    : '已设置 API Key',
                 onPressed: games.playing
                     ? null
                     : () => showDialog<void>(
                         context: context,
-                        builder: (context) => AlertDialog(
-                          title: const Text('游戏资料 · IGDB'),
-                          scrollable: true,
-                          content: SizedBox(
-                            width: 460,
-                            child: IgdbCredentialsControls(games: games),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(context),
-                              child: const Text('关闭'),
-                            ),
-                          ],
+                        builder: (_) => RawgApiKeyDialog(
+                          games: games,
+                          proxy: settings.tmdbProxy,
                         ),
                       ),
               ),
+            SettingsActionRow(
+              title: '资料匹配代理',
+              icon: Icons.settings_ethernet,
+              detail: settings.tmdbProxy.isEmpty
+                  ? '使用环境变量或直连'
+                  : settings.tmdbProxy,
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) =>
+                    _ConnectionFieldDialog(settings: settings, editProxy: true),
+              ),
+            ),
             SettingsActionRow(
               title: '批量匹配影视资料',
               icon: Icons.cloud_sync_outlined,
@@ -657,52 +657,81 @@ class _ScraperTab extends StatelessWidget {
   }
 }
 
-class _TmdbConnectionDialog extends StatefulWidget {
-  const _TmdbConnectionDialog({required this.settings});
+class _ConnectionFieldDialog extends StatefulWidget {
+  const _ConnectionFieldDialog({
+    required this.settings,
+    this.editProxy = false,
+  });
+
+  final bool editProxy;
 
   final SettingsController settings;
 
   @override
-  State<_TmdbConnectionDialog> createState() => _TmdbConnectionDialogState();
+  State<_ConnectionFieldDialog> createState() => _ConnectionFieldDialogState();
 }
 
-class _TmdbConnectionDialogState extends State<_TmdbConnectionDialog> {
-  late final _token = TextEditingController(
-    text: widget.settings.tmdbAccessToken,
+class _ConnectionFieldDialogState extends State<_ConnectionFieldDialog> {
+  late final _value = TextEditingController(
+    text: widget.editProxy
+        ? widget.settings.tmdbProxy
+        : widget.settings.tmdbAccessToken,
   );
-  late final _proxy = TextEditingController(text: widget.settings.tmdbProxy);
+  String? _error;
+  bool _saving = false;
 
   @override
   void dispose() {
-    _token.dispose();
-    _proxy.dispose();
+    _value.dispose();
     super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) {
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await widget.settings.saveTmdbConnection(
+        accessToken: widget.editProxy
+            ? widget.settings.tmdbAccessToken
+            : _value.text,
+        proxy: widget.editProxy ? _value.text : widget.settings.tmdbProxy,
+      );
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = '保存设置失败：$error');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('影视资料 · TMDB'),
+    title: Text(widget.editProxy ? '资料匹配代理' : '影视资料 · TMDB'),
     scrollable: true,
     content: SizedBox(
       width: 460,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            autofocus: true,
-            controller: _token,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'TMDB API 读取令牌'),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _proxy,
-            decoration: const InputDecoration(
-              labelText: 'TMDB 和 IGDB 代理地址（可选）',
-              hintText: '127.0.0.1:7890',
-            ),
-          ),
-        ],
+      child: TextField(
+        autofocus: true,
+        enabled: !_saving,
+        controller: _value,
+        obscureText: !widget.editProxy,
+        decoration: InputDecoration(
+          labelText: widget.editProxy ? '代理地址（可选）' : 'TMDB API 读取令牌',
+          helperText: widget.editProxy
+              ? 'TMDB 和 RAWG 共用。留空时读取代理环境变量，未设置则直连。'
+              : null,
+          hintText: widget.editProxy ? '127.0.0.1:7890' : null,
+          errorText: _error,
+        ),
+        onSubmitted: (_) => _save(),
       ),
     ),
     actions: [
@@ -710,18 +739,7 @@ class _TmdbConnectionDialogState extends State<_TmdbConnectionDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('取消'),
       ),
-      FilledButton(
-        onPressed: () async {
-          await widget.settings.saveTmdbConnection(
-            accessToken: _token.text,
-            proxy: _proxy.text,
-          );
-          if (context.mounted && widget.settings.error == null) {
-            Navigator.pop(context);
-          }
-        },
-        child: const Text('保存'),
-      ),
+      FilledButton(onPressed: _saving ? null : _save, child: const Text('保存')),
     ],
   );
 }

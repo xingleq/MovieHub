@@ -127,7 +127,7 @@ class TmdbClient {
       return null;
     } on TimeoutException {
       throw const TmdbNetworkException(
-        '连接 TMDB 超时。请检查网络，或在 TMDB 设置里填写本机代理，例如 127.0.0.1:7890。',
+        '连接 TMDB 超时。请检查网络，或在「设置 → 资料匹配 → 资料匹配代理」填写本机代理地址。',
       );
     } on SocketException catch (error) {
       throw TmdbNetworkException('无法连接 TMDB：${error.message}。请检查网络，或配置本机代理。');
@@ -159,7 +159,7 @@ class TmdbClient {
       return results.take(limit).toList(growable: false);
     } on TimeoutException {
       throw const TmdbNetworkException(
-        '连接 TMDB 超时。请检查网络，或在 TMDB 设置里填写本机代理，例如 127.0.0.1:7890。',
+        '连接 TMDB 超时。请检查网络，或在「设置 → 资料匹配 → 资料匹配代理」填写本机代理地址。',
       );
     } on SocketException catch (error) {
       throw TmdbNetworkException('无法连接 TMDB：${error.message}。请检查网络，或配置本机代理。');
@@ -201,7 +201,7 @@ class TmdbClient {
       ];
     } on TimeoutException {
       throw const TmdbNetworkException(
-        '连接 TMDB 超时。请检查网络，或在 TMDB 设置里填写本机代理，例如 127.0.0.1:7890。',
+        '连接 TMDB 超时。请检查网络，或在「设置 → 资料匹配 → 资料匹配代理」填写本机代理地址。',
       );
     } on SocketException catch (error) {
       throw TmdbNetworkException('无法连接 TMDB：${error.message}。请检查网络，或配置本机代理。');
@@ -247,7 +247,7 @@ class TmdbClient {
       ];
     } on TimeoutException {
       throw const TmdbNetworkException(
-        '连接 TMDB 超时。请检查网络，或在 TMDB 设置里填写本机代理，例如 127.0.0.1:7890。',
+        '连接 TMDB 超时。请检查网络，或在「设置 → 资料匹配 → 资料匹配代理」填写本机代理地址。',
       );
     } on SocketException catch (error) {
       throw TmdbNetworkException('无法连接 TMDB：${error.message}。请检查网络，或配置本机代理。');

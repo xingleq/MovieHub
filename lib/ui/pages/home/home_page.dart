@@ -12,6 +12,7 @@ import '../../../core/tmdb/tmdb_client.dart';
 import '../../../theme/app_assets.dart';
 import '../../../theme/app_tokens.dart';
 import '../../games/game_card.dart';
+import '../../games/rawg_attribution.dart';
 import '../../widgets/cached_tmdb_image.dart';
 import '../../widgets/message_banner.dart';
 import '../../widgets/poster_placeholder.dart';
@@ -27,6 +28,8 @@ class HomePage extends StatefulWidget {
     required this.onPlayItem,
     required this.onGoToSettings,
     this.games = const [],
+    this.scanningGames = false,
+    this.hasGameRoot = false,
     this.onPlayGame,
     this.onOpenGame,
     this.gameMessage,
@@ -38,6 +41,8 @@ class HomePage extends StatefulWidget {
   final ValueChanged<MediaItem> onPlayItem;
   final VoidCallback onGoToSettings;
   final List<LocalGame> games;
+  final bool scanningGames;
+  final bool hasGameRoot;
   final ValueChanged<LocalGame>? onPlayGame;
   final ValueChanged<LocalGame>? onOpenGame;
   final String? gameMessage;
@@ -58,8 +63,17 @@ class _HomePageState extends State<HomePage> {
     final media = controller.homeShelfItems;
     final candidates = buildHomeShelf(media, widget.games);
     if (candidates.isEmpty) {
+      if (controller.loading || widget.scanningGames) {
+        return const Center(
+          child: CircularProgressIndicator(semanticsLabel: '正在读取本地库'),
+        );
+      }
       return _EmptyHome(
-        hasRoots: controller.roots.isNotEmpty,
+        message: widget.hasGameRoot
+            ? '请在「本地库 → 管理游戏」确认启动程序并允许家庭游玩。'
+            : controller.roots.isNotEmpty
+            ? '影视目录已添加，请在「本地库」重新扫描。'
+            : '在「本地库」添加影视目录或游戏目录，就可以从这里开始。',
         onGoToSettings: widget.onGoToSettings,
       );
     }
@@ -137,7 +151,17 @@ class _HomePageState extends State<HomePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(height: AppSpacing.xl),
+                    if (candidates.any(
+                      (entry) =>
+                          entry.game?.record.metadata?.source ==
+                          GameMetadataSource.rawg,
+                    ))
+                      Padding(
+                        padding: EdgeInsets.only(left: horizontalPadding),
+                        child: const RawgAttribution(),
+                      )
+                    else
+                      const SizedBox(height: AppSpacing.xl),
                     Expanded(
                       child: FocusTraversalGroup(
                         policy: ReadingOrderTraversalPolicy(),
@@ -502,9 +526,9 @@ class _InfoTag extends StatelessWidget {
 }
 
 class _EmptyHome extends StatelessWidget {
-  const _EmptyHome({required this.hasRoots, required this.onGoToSettings});
+  const _EmptyHome({required this.message, required this.onGoToSettings});
 
-  final bool hasRoots;
+  final String message;
   final VoidCallback onGoToSettings;
 
   @override
@@ -535,7 +559,7 @@ class _EmptyHome extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Text(
-                    hasRoots ? '目录已添加，请重新扫描媒体库。' : '先添加媒体文件夹，就可以建立你的影视墙。',
+                    message,
                     textAlign: TextAlign.center,
                     style: TextStyle(color: tokens.textSecondary, height: 1.6),
                   ),

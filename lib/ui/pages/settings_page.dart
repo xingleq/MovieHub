@@ -17,6 +17,7 @@ import '../format/formatters.dart';
 import '../widgets/block_asset.dart';
 import '../widgets/local_path_picker.dart';
 import '../widgets/message_banner.dart';
+import '../widgets/section_header.dart';
 import '../widgets/settings_action_row.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -72,7 +73,12 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('设置', style: Theme.of(context).textTheme.headlineMedium),
+          PageHeader(
+            title: '设置',
+            iconAsset: AppAssets.settings,
+            accentColor: AppTokens.of(context).accent,
+            subtitle: _category.subtitle,
+          ),
           const SizedBox(height: AppSpacing.lg),
           if (settings.error != null) ...[
             MessageBanner(
@@ -179,7 +185,7 @@ enum _SettingsCategory {
   scraper('资料匹配', '配置影视和游戏的资料来源。', AppAssets.scrape),
   playback('播放与时长', '调整轨道偏好、影视和游戏时长及家长密码。', AppAssets.parentalControl),
   appearance('外观', '调整主题、背景和视觉风格。', AppAssets.appearance),
-  gacha('抽卡', '导入卡包和管理抽卡次数。', AppAssets.appearance),
+  gacha('抽卡', '导入卡包和管理抽卡次数。', AppAssets.draw),
   system('系统与关于', '管理启动行为并查看本机数据位置和版本。', AppAssets.dinosaur);
 
   const _SettingsCategory(this.title, this.subtitle, this.icon);
@@ -270,11 +276,7 @@ class _SettingsNavItemState extends State<_SettingsNavItem> {
   }
 
   /// 浅色积木底（积木黄/天空青）配深色文字，其余配白字。
-  static Color _foregroundOn(Color color) {
-    return color.computeLuminance() > 0.55
-        ? AppTokens.onLightBrick
-        : Colors.white;
-  }
+  static Color _foregroundOn(Color color) => AppTokens.contrastOn(color);
 
   @override
   Widget build(BuildContext context) {
@@ -301,7 +303,7 @@ class _SettingsNavItemState extends State<_SettingsNavItem> {
             scale: _pressed
                 ? 0.97
                 : highlighted && !selected
-                ? 1.03
+                ? 1.02
                 : 1,
             duration: AppDurations.hover,
             curve: Curves.easeOutBack,
@@ -311,8 +313,11 @@ class _SettingsNavItemState extends State<_SettingsNavItem> {
                 color: selected
                     ? color
                     : highlighted
-                    ? color.withValues(alpha: 0.14)
-                    : tokens.surface.withValues(alpha: 0.78),
+                    ? Color.alphaBlend(
+                        color.withValues(alpha: 0.14),
+                        tokens.surface,
+                      )
+                    : tokens.surface.withValues(alpha: 0.92),
                 borderRadius: const BorderRadius.all(
                   Radius.circular(AppRadius.md),
                 ),
@@ -322,52 +327,54 @@ class _SettingsNavItemState extends State<_SettingsNavItem> {
                       : selected
                       ? color
                       : tokens.cardBorder,
-                  width: _focused ? 3 : 2,
+                  width: _focused ? 2.5 : 1.5,
                 ),
                 boxShadow: selected
                     ? [
                         BoxShadow(
-                          color: tokens.hardShadow,
+                          color: tokens.hardShadow.withValues(alpha: 0.4),
                           blurRadius: 0,
-                          offset: const Offset(4, 4),
+                          offset: const Offset(0, 4),
                         ),
                       ]
                     : const [],
               ),
-              child: InkWell(
-                focusNode: _focusNode,
-                borderRadius: const BorderRadius.all(
-                  Radius.circular(AppRadius.md),
-                ),
-                onTap: widget.onPressed,
-                // 分类的一句话说明，悬停可见。
-                enableFeedback: true,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: AppSpacing.md,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  focusNode: _focusNode,
+                  borderRadius: const BorderRadius.all(
+                    Radius.circular(AppRadius.md),
                   ),
-                  child: Row(
-                    children: [
-                      BlockIcon(
-                        widget.category.icon,
-                        size: 26,
-                        color: selected ? foreground : color,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          widget.category.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: foreground,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
+                  onTap: widget.onPressed,
+                  enableFeedback: true,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.md,
+                    ),
+                    child: Row(
+                      children: [
+                        BlockIcon(
+                          widget.category.icon,
+                          size: 24,
+                          color: selected ? foreground : color,
+                        ),
+                        const SizedBox(width: AppSpacing.sm + 2),
+                        Expanded(
+                          child: Text(
+                            widget.category.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: foreground,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1537,21 +1544,28 @@ class _SettingsGroup extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
+            AppSpacing.sm,
             AppSpacing.xs,
-            AppSpacing.md,
+            AppSpacing.sm,
             AppSpacing.sm,
           ),
-          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: tokens.textPrimary,
+            ),
+          ),
         ),
         Material(
           color: tokens.surface,
+          elevation: 2,
+          shadowColor: tokens.accent.withValues(alpha: 0.12),
           shape: RoundedRectangleBorder(
-            borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
-            side: BorderSide(color: tokens.cardBorder),
+            borderRadius: const BorderRadius.all(Radius.circular(AppRadius.lg)),
+            side: BorderSide(color: tokens.cardBorder, width: 1.5),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.xs),
+            padding: const EdgeInsets.all(AppSpacing.xs + 2),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: children,
@@ -1575,8 +1589,27 @@ class _SettingsInfoRow extends StatelessWidget {
   final String detail;
 
   @override
-  Widget build(BuildContext context) =>
-      ListTile(leading: Icon(icon), title: Text(title), subtitle: Text(detail));
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs,
+      ),
+      leading: Container(
+        width: 38,
+        height: 38,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: tokens.surfaceVariant,
+          borderRadius: const BorderRadius.all(Radius.circular(AppRadius.sm)),
+        ),
+        child: Icon(icon, size: 20, color: tokens.textSecondary),
+      ),
+      title: Text(title),
+      subtitle: Text(detail),
+    );
+  }
 }
 
 class _ChoiceRow extends StatelessWidget {

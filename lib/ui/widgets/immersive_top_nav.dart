@@ -235,28 +235,31 @@ class _GlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return ClipRRect(
       borderRadius: const BorderRadius.all(Radius.circular(AppRadius.xl)),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: tokens.surface.withValues(alpha: 0.82),
+            color: tokens.surface.withValues(alpha: isDark ? 0.88 : 0.90),
             borderRadius: const BorderRadius.all(Radius.circular(AppRadius.xl)),
             border: Border.all(
-              color: tokens.brickHighlight.withValues(alpha: 0.62),
-              width: 2,
+              color: isDark
+                  ? tokens.cardBorder.withValues(alpha: 0.9)
+                  : tokens.cardBorder,
+              width: 1.5,
             ),
             boxShadow: [
               BoxShadow(
-                color: tokens.hardShadow.withValues(alpha: 0.42),
+                color: tokens.hardShadow.withValues(alpha: isDark ? 0.45 : 0.2),
                 blurRadius: 0,
-                offset: const Offset(0, 7),
+                offset: const Offset(0, 4),
               ),
               BoxShadow(
-                color: tokens.accent.withValues(alpha: 0.2),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
+                color: tokens.accent.withValues(alpha: 0.14),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
               ),
             ],
           ),
@@ -303,7 +306,11 @@ class _NavigationBar extends StatelessWidget {
               focusNode: searchButtonFocus,
               tooltip: '搜索（Ctrl+K）',
               onPressed: onSearch,
-              icon: const BlockIcon(AppAssets.search, size: 26),
+              icon: BlockIcon(
+                AppAssets.search,
+                size: 22,
+                color: tokens.textPrimary,
+              ),
             ),
             Container(
               width: 1,
@@ -572,6 +579,7 @@ class _SearchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
       child: Row(
@@ -579,7 +587,11 @@ class _SearchBar extends StatelessWidget {
           IconButton(
             tooltip: '返回',
             onPressed: onBack,
-            icon: const BlockIcon(AppAssets.back, size: 26),
+            icon: BlockIcon(
+              AppAssets.back,
+              size: 22,
+              color: tokens.textPrimary,
+            ),
           ),
           const SizedBox(width: AppSpacing.xs),
           Expanded(
@@ -595,11 +607,15 @@ class _SearchBar extends StatelessWidget {
               child: TextField(
                 controller: controller,
                 focusNode: focusNode,
+                style: TextStyle(color: tokens.textPrimary, fontSize: 15),
                 textInputAction: TextInputAction.search,
                 onSubmitted: (_) => onSubmit(),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   hintText: '搜索游戏、电影、剧集或视频文件名',
+                  hintStyle: TextStyle(color: tokens.textSecondary),
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
                   filled: false,
                 ),
               ),
@@ -608,7 +624,18 @@ class _SearchBar extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           FilledButton.icon(
             onPressed: onSubmit,
-            icon: const BlockIcon(AppAssets.search, size: 24),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 42),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md + 2,
+                vertical: AppSpacing.sm,
+              ),
+            ),
+            icon: const BlockIcon(
+              AppAssets.search,
+              size: 18,
+              color: Colors.white,
+            ),
             label: const Text('确认'),
           ),
         ],

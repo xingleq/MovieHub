@@ -140,20 +140,20 @@ class PosterCard extends StatelessWidget {
                               child: Column(
                                 children: [
                                   if (watched)
-                                    const _CornerBadge(
+                                    _CornerBadge(
                                       child: Icon(
                                         Icons.check,
                                         size: 14,
-                                        color: Color(0xFF7CE38B),
+                                        color: tokens.brickGreen,
                                       ),
                                     ),
                                   if (group.anyFavorite) ...[
                                     if (watched) const SizedBox(height: 4),
-                                    const _CornerBadge(
+                                    _CornerBadge(
                                       child: Icon(
                                         Icons.favorite,
                                         size: 14,
-                                        color: Color(0xFFFF6B81),
+                                        color: tokens.brickRed,
                                       ),
                                     ),
                                   ],

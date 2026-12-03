@@ -82,32 +82,32 @@ class _MovieCardState extends State<MovieCard> {
                         ),
                         width: MovieCard.posterWidth,
                         height: MovieCard.posterHeight,
-                        padding: const EdgeInsets.all(6),
+                        padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.25),
+                          color: Colors.black.withValues(alpha: 0.3),
                           borderRadius: const BorderRadius.all(
                             Radius.circular(AppRadius.lg),
                           ),
                           border: Border.all(
                             color: highlighted
                                 ? tokens.accent
-                                : tokens.accent.withValues(alpha: 0.3),
-                            width: highlighted ? 6 : 5,
+                                : tokens.brickHighlight.withValues(alpha: 0.28),
+                            width: highlighted ? 3.5 : 2,
                           ),
                           boxShadow: [
                             BoxShadow(
                               color: highlighted
-                                  ? tokens.accent.withValues(alpha: 0.9)
-                                  : tokens.accent.withValues(alpha: 0.2),
-                              blurRadius: highlighted ? 40 : 20,
-                              spreadRadius: highlighted ? 4 : 0,
+                                  ? tokens.accent.withValues(alpha: 0.65)
+                                  : Colors.black.withValues(alpha: 0.35),
+                              blurRadius: highlighted ? 28 : 14,
+                              spreadRadius: highlighted ? 2 : 0,
                               offset: const Offset(0, 8),
                             ),
                           ],
                         ),
                         child: ClipRRect(
                           borderRadius: const BorderRadius.all(
-                            Radius.circular(AppRadius.sm),
+                            Radius.circular(AppRadius.md),
                           ),
                           child: Stack(
                             fit: StackFit.expand,

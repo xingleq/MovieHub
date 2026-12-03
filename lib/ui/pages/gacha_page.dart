@@ -206,6 +206,13 @@ class _GachaPageState extends State<GachaPage> with TickerProviderStateMixin {
           ),
           sliver: SliverList(
             delegate: SliverChildListDelegate([
+              PageHeader(
+                title: '抽卡',
+                iconAsset: AppAssets.draw,
+                accentColor: tokens.brickPurple,
+                subtitle: '已收集 ${owned.length} / ${cards.length}',
+              ),
+              const SizedBox(height: AppSpacing.lg),
               if (_error != null) ...[
                 _StatusBanner(icon: Icons.error_outline, message: _error!),
                 const SizedBox(height: AppSpacing.lg),
@@ -322,19 +329,28 @@ class _DrawPanel extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            tokens.brickPurple.withValues(alpha: 0.16),
-            tokens.surface.withValues(alpha: 0.82),
-            tokens.brickPurple.withValues(alpha: 0.10),
+            Color.alphaBlend(
+              tokens.brickPurple.withValues(alpha: 0.12),
+              tokens.surface,
+            ),
+            tokens.surface.withValues(alpha: 0.95),
+            Color.alphaBlend(
+              tokens.brickPurple.withValues(alpha: 0.08),
+              tokens.surface,
+            ),
           ],
           stops: const [0.0, 0.45, 1.0],
         ),
-        border: Border.all(color: tokens.brickPurple, width: 2),
-        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.lg)),
+        border: Border.all(
+          color: tokens.brickPurple.withValues(alpha: 0.55),
+          width: 2,
+        ),
+        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.xl)),
         boxShadow: [
           BoxShadow(
-            color: tokens.brickPurple.withValues(alpha: 0.18),
-            blurRadius: 26,
-            offset: const Offset(0, 14),
+            color: tokens.brickPurple.withValues(alpha: 0.14),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
@@ -452,7 +468,7 @@ class _DrawInfo extends StatelessWidget {
       children: [
         Row(
           children: [
-            const BlockIcon(AppAssets.draw, size: 52),
+            BlockIcon(AppAssets.draw, size: 42, color: tokens.brickPurple),
             const SizedBox(width: AppSpacing.md),
             Text('今日抽卡', style: Theme.of(context).textTheme.headlineMedium),
           ],
@@ -488,7 +504,7 @@ class _DrawInfo extends StatelessWidget {
               ? '明天再抽'
               : '抽一张',
           tone: JellyTone.sunny,
-          onPressed: !canDraw || drawing ? () {} : onDraw,
+          onPressed: !canDraw || drawing ? null : onDraw,
         ),
       ],
     );
@@ -621,7 +637,11 @@ class _QuestionCard extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const BlockIcon(AppAssets.treasure, size: 156),
+            BlockIcon(
+              AppAssets.treasure,
+              size: 136,
+              color: tokens.brickYellow,
+            ),
             const SizedBox(height: AppSpacing.md),
             Text(
               '?',
@@ -985,21 +1005,21 @@ class _EmptyPack extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
-        color: tokens.surface.withValues(alpha: 0.68),
-        border: Border.all(color: tokens.cardBorder),
-        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
+        color: tokens.surface.withValues(alpha: 0.92),
+        border: Border.all(color: tokens.cardBorder, width: 1.5),
+        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.lg)),
       ),
       child: Row(
         children: [
           const BlockIllustration(
             asset: AppAssets.treasureBox,
-            size: 120,
+            size: 112,
             semanticLabel: '积木宝箱',
           ),
           const SizedBox(width: AppSpacing.lg),
           Expanded(
             child: Text(
-              filtered ? '还没有收集到这个系列的卡片。' : '还没有卡片，点击上方问号卡开始抽取。',
+              filtered ? '还没有收集到这个系列的卡片。' : '还没有卡片，点击上方按钮开始抽取。',
               style: TextStyle(color: tokens.textSecondary),
             ),
           ),
@@ -1021,14 +1041,14 @@ class _StatusBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: tokens.surfaceVariant.withValues(alpha: 0.86),
-        border: Border.all(color: tokens.cardBorder),
+        color: tokens.surfaceVariant.withValues(alpha: 0.92),
+        border: Border.all(color: tokens.cardBorder, width: 1.5),
         borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          BlockIcon.fromMaterial(icon, size: 26),
+          BlockIcon.fromMaterial(icon, size: 22, color: tokens.accent),
           const SizedBox(width: AppSpacing.sm),
           Flexible(
             child: Text(message, style: TextStyle(color: tokens.textPrimary)),
@@ -1050,22 +1070,26 @@ class _MiniBadge extends StatelessWidget {
     final tokens = AppTokens.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
+        horizontal: AppSpacing.sm + 2,
+        vertical: AppSpacing.xs + 1,
       ),
       decoration: BoxDecoration(
-        color: tokens.surfaceVariant.withValues(alpha: 0.68),
+        color: tokens.surfaceVariant,
         border: Border.all(color: tokens.cardBorder),
         borderRadius: const BorderRadius.all(Radius.circular(AppRadius.pill)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          BlockIcon(icon, size: 22),
-          const SizedBox(width: AppSpacing.xs),
+          BlockIcon(icon, size: 18, color: tokens.brickYellow),
+          const SizedBox(width: AppSpacing.xs + 2),
           Text(
             label,
-            style: TextStyle(color: tokens.textSecondary, fontSize: 12),
+            style: TextStyle(
+              color: tokens.textPrimary,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),

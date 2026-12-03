@@ -85,7 +85,8 @@ class ScreenTimeOverlay extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
-                    color: tokens.textPrimary,
+                    color: tokens.brickHighlight,
+                    shadows: [Shadow(color: tokens.scrim, blurRadius: 8)],
                   ),
                 ),
               ],
@@ -167,7 +168,11 @@ class _BreakCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                child: const BlockIcon(AppAssets.rest, size: 52),
+                child: BlockIcon(
+                  AppAssets.rest,
+                  size: 46,
+                  color: tokens.brickHighlight,
+                ),
               ),
             ],
           ),
@@ -220,8 +225,8 @@ class _BreakCard extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const BlockIcon(AppAssets.lock, size: 24),
-                const SizedBox(width: AppSpacing.xs),
+                BlockIcon(AppAssets.lock, size: 22, color: tokens.accent),
+                const SizedBox(width: AppSpacing.xs + 2),
                 Text(
                   dailyLimitReached ? '今日观看已结束' : '休息结束后自动解锁',
                   style: TextStyle(
@@ -234,9 +239,13 @@ class _BreakCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          TextButton.icon(
+          OutlinedButton.icon(
             onPressed: onClose,
-            icon: const BlockIcon(AppAssets.close, size: 26),
+            icon: BlockIcon(
+              AppAssets.close,
+              size: 18,
+              color: tokens.textPrimary,
+            ),
             label: const Text('关闭提示'),
           ),
         ],

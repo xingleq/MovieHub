@@ -212,22 +212,52 @@ class _LocalPathPickerState extends State<LocalPathPicker> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              _directory ?? '磁盘和常用位置',
-              style: TextStyle(color: AppTokens.of(context).textSecondary),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: AppTokens.of(context).surfaceVariant,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(color: AppTokens.of(context).cardBorder),
+              ),
+              child: Text(
+                _directory ?? '磁盘和常用位置',
+                style: TextStyle(
+                  color: AppTokens.of(context).textPrimary,
+                  fontSize: 13,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
+            const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
               children: [
                 if (_directory != null && !_editingPath)
-                  TextButton.icon(
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 38),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.xs,
+                      ),
+                    ),
                     onPressed: _back,
-                    icon: const Icon(Icons.arrow_upward),
+                    icon: const Icon(Icons.arrow_upward, size: 18),
                     label: const Text('上一级'),
                   ),
-                TextButton(
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 38),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.xs,
+                    ),
+                  ),
                   onPressed: () {
                     if (!_editingPath) {
                       _pathInput.text = _directory ?? '';
@@ -241,9 +271,11 @@ class _LocalPathPickerState extends State<LocalPathPicker> {
                 ),
               ],
             ),
+            const SizedBox(height: AppSpacing.sm),
             if (_editingPath)
               Expanded(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     TextField(
                       controller: _pathInput,
@@ -252,9 +284,11 @@ class _LocalPathPickerState extends State<LocalPathPicker> {
                       onSubmitted: (_) => unawaited(_visitTypedPath()),
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    if (_error case final String error)
+                    if (_error case final String error) ...[
                       MessageBanner(icon: Icons.error_outline, message: error),
-                    TextButton(
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
+                    FilledButton(
                       onPressed: () => unawaited(_visitTypedPath()),
                       child: const Text('前往路径'),
                     ),
@@ -265,33 +299,46 @@ class _LocalPathPickerState extends State<LocalPathPicker> {
               MessageBanner(icon: Icons.error_outline, message: error)
             else
               Expanded(
-                child: _loading
-                    ? const Center(child: CircularProgressIndicator())
-                    : _entries.isEmpty
-                    ? const Center(child: Text('这里没有符合条件的文件。'))
-                    : ListView.builder(
-                        key: ValueKey(_directory),
-                        itemCount: _entries.length,
-                        itemBuilder: (context, index) {
-                          final entry = _entries[index];
-                          return ListTile(
-                            autofocus: index == 0,
-                            leading: Icon(
-                              entry.directory
-                                  ? Icons.folder_outlined
-                                  : Icons.insert_drive_file_outlined,
-                            ),
-                            title: Text(
-                              entry.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onTap: entry.directory
-                                ? () => unawaited(_open(entry.path))
-                                : () => Navigator.pop(context, entry.path),
-                          );
-                        },
-                      ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppTokens.of(
+                      context,
+                    ).surfaceVariant.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: AppTokens.of(context).cardBorder),
+                  ),
+                  child: _loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : _entries.isEmpty
+                      ? const Center(child: Text('这里没有符合条件的文件。'))
+                      : ListView.builder(
+                          key: ValueKey(_directory),
+                          padding: const EdgeInsets.all(AppSpacing.xs),
+                          itemCount: _entries.length,
+                          itemBuilder: (context, index) {
+                            final entry = _entries[index];
+                            return ListTile(
+                              autofocus: index == 0,
+                              leading: Icon(
+                                entry.directory
+                                    ? Icons.folder_outlined
+                                    : Icons.insert_drive_file_outlined,
+                                color: entry.directory
+                                    ? AppTokens.of(context).accent
+                                    : AppTokens.of(context).textSecondary,
+                              ),
+                              title: Text(
+                                entry.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onTap: entry.directory
+                                  ? () => unawaited(_open(entry.path))
+                                  : () => Navigator.pop(context, entry.path),
+                            );
+                          },
+                        ),
+                ),
               ),
           ],
         ),

@@ -5,10 +5,10 @@ import '../../theme/app_assets.dart';
 import '../../core/media/media_group.dart';
 import '../../theme/app_tokens.dart';
 import '../catalog/catalog_options.dart';
-import '../widgets/block_asset.dart';
 import '../widgets/catalog_toolbar.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/poster_grid.dart';
+import '../widgets/section_header.dart';
 
 /// Shared poster-wall page for 动画 / 电影 / 电视剧 / 收藏, rendering grouped
 /// entries (a series = one card). Each instance owns its own search query,
@@ -103,28 +103,13 @@ class _CatalogPageState extends State<CatalogPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              _TitleBlock(asset: titleAsset, color: blockColor),
-              const SizedBox(width: AppSpacing.md),
-              Text(
-                widget.title,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Text(
-                query.isEmpty
-                    ? '共 ${visibleGroups.length} 部影片'
-                    : '找到 ${visibleGroups.length} 部影片',
-                style: TextStyle(
-                  color: tokens.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
+          PageHeader(
+            title: widget.title,
+            iconAsset: titleAsset,
+            accentColor: blockColor,
+            subtitle: query.isEmpty
+                ? '共 ${visibleGroups.length} 部影片'
+                : '找到 ${visibleGroups.length} 部影片',
           ),
           const SizedBox(height: AppSpacing.lg),
           CatalogToolbar(
@@ -153,41 +138,6 @@ class _CatalogPageState extends State<CatalogPage> {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// 页面标题前的彩色积木方块：品牌色底 + 高亮描边 + 底部硬阴影，
-/// 统一各目录页的视觉锚点（规范 §6/§12）。
-class _TitleBlock extends StatelessWidget {
-  const _TitleBlock({required this.asset, required this.color});
-
-  final String asset;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AppTokens.of(context);
-    return Container(
-      width: 52,
-      height: 52,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
-        border: Border.all(
-          color: tokens.brickHighlight.withValues(alpha: 0.66),
-          width: 2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: tokens.hardShadow,
-            blurRadius: 0,
-            offset: const Offset(4, 4),
-          ),
-        ],
-      ),
-      child: BlockIcon(asset, size: 34),
     );
   }
 }

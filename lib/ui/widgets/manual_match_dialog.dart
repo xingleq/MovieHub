@@ -192,18 +192,40 @@ class _ManualMatchDialogState extends State<ManualMatchDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                '手动匹配',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                selectedTv == null
-                    ? '搜索正确的片名；单集视频可继续选择季和集。'
-                    : '选择季和集，或手动输入季/集后保存。',
-                style: TextStyle(color: tokens.textSecondary, fontSize: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '手动匹配',
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          selectedTv == null
+                              ? '搜索正确的片名；单集视频可继续选择季和集。'
+                              : '选择季和集，或手动输入季/集后保存。',
+                          style: TextStyle(
+                            color: tokens.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '关闭',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: BlockIcon(
+                      AppAssets.close,
+                      size: 18,
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: AppSpacing.lg),
               if (selectedTv == null) ...[
@@ -214,10 +236,18 @@ class _ManualMatchDialogState extends State<ManualMatchDialog> {
                         controller: _queryController,
                         autofocus: true,
                         onSubmitted: (_) => _search(),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           hintText: '片名关键词，例如 数码宝贝 第一季 第2集',
                           isDense: true,
-                          prefixIcon: BlockIcon(AppAssets.search, size: 20),
+                          prefixIcon: Center(
+                            widthFactor: 1,
+                            heightFactor: 1,
+                            child: BlockIcon(
+                              AppAssets.search,
+                              size: 20,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
                         ),
                       ),
                     ),

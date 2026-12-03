@@ -49,6 +49,7 @@ class SeriesDetailView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final rep = group.representative;
     final next = group.nextUnwatched;
     final seasons = <int, List<MediaItem>>{};
@@ -88,12 +89,14 @@ class SeriesDetailView extends StatelessWidget {
                             style: Theme.of(context).textTheme.headlineLarge
                                 ?.copyWith(
                                   fontWeight: FontWeight.w800,
-                                  shadows: const [
-                                    Shadow(
-                                      blurRadius: 12,
-                                      color: Colors.black87,
-                                    ),
-                                  ],
+                                  shadows: isDark
+                                      ? const [
+                                          Shadow(
+                                            blurRadius: 12,
+                                            color: Colors.black87,
+                                          ),
+                                        ]
+                                      : const [],
                                 ),
                           ),
                           const SizedBox(height: AppSpacing.md),
@@ -199,14 +202,20 @@ class SeriesDetailView extends StatelessWidget {
         Positioned(
           top: 88 + AppSpacing.lg,
           left: AppSpacing.lg,
-          child: IconButton.filledTonal(
+          child: IconButton(
             tooltip: '返回',
             style: IconButton.styleFrom(
-              backgroundColor: Colors.black.withValues(alpha: 0.45),
-              foregroundColor: Colors.white,
+              backgroundColor: tokens.surface.withValues(alpha: 0.92),
+              foregroundColor: tokens.textPrimary,
+              side: BorderSide(color: tokens.cardBorder, width: 1.5),
+              padding: const EdgeInsets.all(AppSpacing.sm + 2),
             ),
             onPressed: onBack,
-            icon: const BlockIcon(AppAssets.back, size: 30),
+            icon: BlockIcon(
+              AppAssets.back,
+              size: 22,
+              color: tokens.textPrimary,
+            ),
           ),
         ),
       ],
@@ -291,15 +300,6 @@ class _SeasonEpisodeListState extends State<_SeasonEpisodeList> {
                     onSelected: (_) {
                       setState(() => _selectedSeason = season);
                     },
-                    selectedColor: tokens.accent,
-                    backgroundColor: tokens.surface.withValues(alpha: 0.7),
-                    labelStyle: TextStyle(
-                      color: season == selectedSeason
-                          ? Colors.white
-                          : tokens.textSecondary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    side: BorderSide(color: tokens.cardBorder),
                   ),
                 ),
             ],
@@ -337,15 +337,15 @@ class _EpisodeRow extends StatelessWidget {
     final inProgress = progress > 0.01 && !watched;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs + 2),
       child: Material(
-        color: tokens.surface.withValues(alpha: 0.7),
+        color: tokens.surface.withValues(alpha: 0.92),
         shape: RoundedRectangleBorder(
-          borderRadius: const BorderRadius.all(Radius.circular(AppRadius.sm)),
-          side: BorderSide(color: tokens.cardBorder, width: 2),
+          borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
+          side: BorderSide(color: tokens.cardBorder, width: 1.5),
         ),
         child: InkWell(
-          borderRadius: const BorderRadius.all(Radius.circular(AppRadius.sm)),
+          borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
           onTap: onPlay,
           child: Padding(
             padding: const EdgeInsets.symmetric(
@@ -357,7 +357,7 @@ class _EpisodeRow extends StatelessWidget {
                 Icon(
                   watched ? Icons.check_circle : Icons.play_circle_outline,
                   size: 20,
-                  color: watched ? const Color(0xFF7CE38B) : tokens.accent,
+                  color: watched ? tokens.brickGreen : tokens.accent,
                 ),
                 const SizedBox(width: AppSpacing.md),
                 SizedBox(
@@ -377,12 +377,10 @@ class _EpisodeRow extends StatelessWidget {
                                   Radius.circular(2),
                                 ),
                                 child: SizedBox(
-                                  height: 4,
+                                  height: 5,
                                   child: LinearProgressIndicator(
                                     value: progress,
-                                    backgroundColor: Colors.white.withValues(
-                                      alpha: 0.15,
-                                    ),
+                                    backgroundColor: tokens.surfaceVariant,
                                     color: tokens.accent,
                                   ),
                                 ),

@@ -42,6 +42,7 @@ class MediaDetailView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final inProgress =
         item.playbackProgress > 0.01 && item.playbackProgress < 0.95;
     return Stack(
@@ -76,12 +77,14 @@ class MediaDetailView extends StatelessWidget {
                             style: Theme.of(context).textTheme.headlineLarge
                                 ?.copyWith(
                                   fontWeight: FontWeight.w800,
-                                  shadows: const [
-                                    Shadow(
-                                      blurRadius: 12,
-                                      color: Colors.black87,
-                                    ),
-                                  ],
+                                  shadows: isDark
+                                      ? const [
+                                          Shadow(
+                                            blurRadius: 12,
+                                            color: Colors.black87,
+                                          ),
+                                        ]
+                                      : const [],
                                 ),
                           ),
                           if (item.tmdbTitle != null &&
@@ -200,14 +203,20 @@ class MediaDetailView extends StatelessWidget {
         Positioned(
           top: 88 + AppSpacing.lg,
           left: AppSpacing.lg,
-          child: IconButton.filledTonal(
+          child: IconButton(
             tooltip: '返回',
             style: IconButton.styleFrom(
-              backgroundColor: Colors.black.withValues(alpha: 0.45),
-              foregroundColor: Colors.white,
+              backgroundColor: tokens.surface.withValues(alpha: 0.92),
+              foregroundColor: tokens.textPrimary,
+              side: BorderSide(color: tokens.cardBorder, width: 1.5),
+              padding: const EdgeInsets.all(AppSpacing.sm + 2),
             ),
             onPressed: onBack,
-            icon: const BlockIcon(AppAssets.back, size: 30),
+            icon: BlockIcon(
+              AppAssets.back,
+              size: 22,
+              color: tokens.textPrimary,
+            ),
           ),
         ),
       ],
@@ -288,13 +297,21 @@ class DetailActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
 
-    return FilledButton.tonalIcon(
+    return OutlinedButton.icon(
       onPressed: onPressed,
-      icon: BlockIcon.fromMaterial(icon, size: 26),
+      icon: BlockIcon.fromMaterial(icon, size: 20),
       label: Text(label),
-      style: FilledButton.styleFrom(
-        backgroundColor: tokens.surface.withValues(alpha: 0.7),
+      style: OutlinedButton.styleFrom(
+        backgroundColor: tokens.surface.withValues(alpha: 0.92),
         foregroundColor: tokens.textPrimary,
+        disabledBackgroundColor: tokens.surfaceVariant.withValues(alpha: 0.65),
+        disabledForegroundColor: tokens.textSecondary.withValues(alpha: 0.55),
+        side: BorderSide(color: tokens.cardBorder, width: 1.5),
+        minimumSize: const Size(0, 46),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md + 2,
+          vertical: AppSpacing.md - 2,
+        ),
       ),
     );
   }
@@ -350,6 +367,7 @@ class DetailBackdropLayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final backdropPath = item.backdropPath;
 
     return Stack(
@@ -363,28 +381,39 @@ class DetailBackdropLayer extends StatelessWidget {
           )
         else
           const BackdropPlaceholder(),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: [Colors.black.withValues(alpha: 0.6), Colors.transparent],
-              stops: const [0, 0.7],
+        if (isDark)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  Colors.black.withValues(alpha: 0.6),
+                  Colors.transparent,
+                ],
+                stops: const [0, 0.7],
+              ),
             ),
           ),
-        ),
         DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [
-                Colors.black.withValues(alpha: 0.08),
-                tokens.background.withValues(alpha: 0.38),
-                tokens.background.withValues(alpha: 0.82),
-                tokens.background.withValues(alpha: 0.94),
-              ],
-              stops: const [0, 0.38, 0.72, 1],
+              colors: isDark
+                  ? [
+                      Colors.black.withValues(alpha: 0.14),
+                      tokens.background.withValues(alpha: 0.52),
+                      tokens.background.withValues(alpha: 0.90),
+                      tokens.background,
+                    ]
+                  : [
+                      tokens.background.withValues(alpha: 0.25),
+                      tokens.background.withValues(alpha: 0.80),
+                      tokens.background.withValues(alpha: 0.96),
+                      tokens.background,
+                    ],
+              stops: const [0, 0.34, 0.62, 0.88],
             ),
           ),
         ),
@@ -441,10 +470,10 @@ class _ProgressSummary extends StatelessWidget {
           ClipRRect(
             borderRadius: const BorderRadius.all(Radius.circular(2)),
             child: SizedBox(
-              height: 4,
+              height: 5,
               child: LinearProgressIndicator(
                 value: item.playbackProgress,
-                backgroundColor: Colors.white.withValues(alpha: 0.2),
+                backgroundColor: tokens.surfaceVariant,
                 color: tokens.accent,
               ),
             ),

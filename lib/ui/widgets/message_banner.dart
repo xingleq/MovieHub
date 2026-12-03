@@ -22,12 +22,16 @@ class MessageBanner extends StatelessWidget {
     final tokens = AppTokens.of(context);
     return Card(
       color: tokens.surface,
+      elevation: 2,
       shape: RoundedRectangleBorder(
         borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
-        side: BorderSide(color: tokens.brickYellow, width: 3),
+        side: BorderSide(color: tokens.brickYellow, width: 2),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm + 2,
+        ),
         child: Row(
           children: [
             Container(
@@ -40,17 +44,30 @@ class MessageBanner extends StatelessWidget {
                   Radius.circular(AppRadius.sm),
                 ),
               ),
-              child: BlockIcon.fromMaterial(icon, size: 28),
+              child: BlockIcon.fromMaterial(
+                icon,
+                size: 22,
+                color: AppTokens.onLightBrick,
+              ),
             ),
             const SizedBox(width: AppSpacing.md),
-            Expanded(child: Text(message)),
+            Expanded(
+              child: Text(
+                message,
+                style: TextStyle(color: tokens.textPrimary, fontSize: 14),
+              ),
+            ),
             if (onClose != null) ...[
               const SizedBox(width: AppSpacing.sm),
               IconButton(
                 tooltip: '关闭',
                 visualDensity: VisualDensity.compact,
                 onPressed: onClose,
-                icon: const BlockIcon(AppAssets.close, size: 18),
+                icon: BlockIcon(
+                  AppAssets.close,
+                  size: 16,
+                  color: tokens.textSecondary,
+                ),
               ),
             ],
           ],

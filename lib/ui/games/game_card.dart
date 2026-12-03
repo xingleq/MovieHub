@@ -104,69 +104,124 @@ class GameCard extends StatelessWidget {
               onFocused?.call();
             }
           },
-          builder: (context, status) => Align(
-            alignment: Alignment.topCenter,
-            child: Semantics(
-              label: game.title,
-              button: true,
-              child: SizedBox(
-                width: 180,
-                height: 270,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: tokens.surface,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    border: Border.all(
-                      color: status.highlighted
-                          ? tokens.accent
-                          : tokens.cardBorder,
-                      width: status.highlighted ? 4 : 2,
+          builder: (context, status) {
+            final highlighted = status.highlighted;
+            return Align(
+              alignment: Alignment.topCenter,
+              child: Semantics(
+                label: game.title,
+                button: true,
+                child: SizedBox(
+                  width: 180,
+                  height: 270,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: tokens.surface,
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                      border: Border.all(
+                        color: highlighted ? tokens.accent : tokens.cardBorder,
+                        width: highlighted ? 3.5 : 2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: highlighted
+                              ? tokens.accent.withValues(alpha: 0.5)
+                              : Colors.black.withValues(alpha: 0.22),
+                          blurRadius: highlighted ? 24 : 12,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
                     ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.xs),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          GameArtwork(game: game),
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            child: ColoredBox(
-                              color: tokens.scrim.withValues(alpha: 0.88),
-                              child: Padding(
-                                padding: const EdgeInsets.all(AppSpacing.sm),
-                                child: Text(
-                                  game.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: tokens.brickHighlight,
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            GameArtwork(game: game),
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.transparent,
+                                      Colors.black.withValues(alpha: 0.72),
+                                      Colors.black.withValues(alpha: 0.92),
+                                    ],
+                                    stops: const [0, 0.45, 1],
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    AppSpacing.sm + 2,
+                                    AppSpacing.xl,
+                                    AppSpacing.sm + 2,
+                                    AppSpacing.sm + 2,
+                                  ),
+                                  child: Text(
+                                    game.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: tokens.brickHighlight,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.3,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                          Positioned(
-                            top: AppSpacing.xs,
-                            right: AppSpacing.xs,
-                            child: IconButton.filledTonal(
-                              tooltip: '游戏详情',
-                              icon: const Icon(Icons.info_outline),
-                              onPressed: onDetails,
+                            if (game.record.favorite)
+                              Positioned(
+                                top: AppSpacing.sm,
+                                left: AppSpacing.sm,
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.55),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.favorite,
+                                    size: 14,
+                                    color: tokens.brickRed,
+                                  ),
+                                ),
+                              ),
+                            Positioned(
+                              top: AppSpacing.xs + 2,
+                              right: AppSpacing.xs + 2,
+                              child: IconButton(
+                                tooltip: '游戏详情',
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.black.withValues(
+                                    alpha: 0.58,
+                                  ),
+                                  foregroundColor: tokens.brickHighlight,
+                                  shape: const CircleBorder(),
+                                  padding: const EdgeInsets.all(6),
+                                  minimumSize: const Size(32, 32),
+                                ),
+                                icon: const Icon(Icons.info_outline, size: 18),
+                                onPressed: onDetails,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );

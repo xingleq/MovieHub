@@ -200,21 +200,31 @@ class _GamepadKeyboardState extends State<GamepadKeyboard> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                padding: const EdgeInsets.all(AppSpacing.sm),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm + 2,
+                ),
                 decoration: BoxDecoration(
                   color: tokens.surfaceVariant,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(color: tokens.cardBorder, width: 1.5),
                 ),
                 child: Text(
                   '${preview.substring(0, caret)}│${preview.substring(caret)}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: tokens.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: AppSpacing.md),
               Wrap(
                 alignment: WrapAlignment.center,
-                spacing: AppSpacing.xs,
+                spacing: AppSpacing.xs + 2,
+                runSpacing: AppSpacing.xs,
                 children: [
                   for (final (layout, label) in const [
                     (_Layout.english, '英文'),
@@ -231,59 +241,77 @@ class _GamepadKeyboardState extends State<GamepadKeyboard> {
                       }),
                     ),
                   if (_layout == _Layout.english)
-                    TextButton(
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.xs,
+                        ),
+                      ),
                       onPressed: () => setState(() => _uppercase = !_uppercase),
                       child: Text(_uppercase ? '切换小写' : '切换大写'),
                     ),
                 ],
               ),
-              if (_layout == _Layout.pinyin) _candidates(),
+              const SizedBox(height: AppSpacing.sm),
+              if (_layout == _Layout.pinyin) ...[
+                _candidates(),
+                const SizedBox(height: AppSpacing.sm),
+              ],
               LayoutBuilder(
                 builder: (context, constraints) {
                   final width = (constraints.maxWidth - 9 * AppSpacing.xs) / 10;
                   return Column(
                     children: [
                       for (final (row, letters) in rows.indexed)
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: AppSpacing.xs,
-                          runSpacing: AppSpacing.xs,
-                          children: [
-                            for (final (column, rune) in letters.runes.indexed)
-                              SizedBox(
-                                width: width,
-                                child: TextButton(
-                                  autofocus: row == 0 && column == 0,
-                                  style: TextButton.styleFrom(
-                                    minimumSize: const Size(0, 40),
-                                    padding: EdgeInsets.zero,
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                          child: Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: AppSpacing.xs,
+                            runSpacing: AppSpacing.xs,
+                            children: [
+                              for (final (column, rune) in letters.runes.indexed)
+                                SizedBox(
+                                  width: width,
+                                  child: OutlinedButton(
+                                    autofocus: row == 0 && column == 0,
+                                    style: OutlinedButton.styleFrom(
+                                      backgroundColor: tokens.surfaceVariant,
+                                      foregroundColor: tokens.textPrimary,
+                                      minimumSize: const Size(0, 42),
+                                      padding: EdgeInsets.zero,
+                                    ),
+                                    onPressed: () =>
+                                        _press(String.fromCharCode(rune)),
+                                    child: Text(String.fromCharCode(rune)),
                                   ),
-                                  onPressed: () =>
-                                      _press(String.fromCharCode(rune)),
-                                  child: Text(String.fromCharCode(rune)),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                     ],
                   );
                 },
               ),
+              const SizedBox(height: AppSpacing.xs),
               Wrap(
                 alignment: WrapAlignment.center,
-                spacing: AppSpacing.xs,
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
                 children: [
-                  TextButton(
+                  OutlinedButton(
                     onPressed: () => _moveCaret(-1),
                     child: const Text('光标左移'),
                   ),
-                  TextButton(
+                  OutlinedButton(
                     onPressed: () => _moveCaret(1),
                     child: const Text('光标右移'),
                   ),
-                  TextButton(onPressed: _erase, child: const Text('退格')),
+                  OutlinedButton(onPressed: _erase, child: const Text('退格')),
                   if (_syllable.isEmpty)
-                    TextButton(
+                    OutlinedButton(
                       onPressed: () => _edit(' '),
                       child: const Text('空格'),
                     ),

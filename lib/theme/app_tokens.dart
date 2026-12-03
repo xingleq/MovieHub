@@ -70,32 +70,32 @@ class AppTokens extends ThemeExtension<AppTokens> {
 
   /// Night variant of the same toy-brick system.
   static const AppTokens dark = AppTokens(
-    background: Color(0xFF14243A),
-    surface: Color(0xFF1E2F48),
-    surfaceVariant: Color(0xFF2A4261),
+    background: Color(0xFF0F1B2D),
+    surface: Color(0xFF18273E),
+    surfaceVariant: Color(0xFF233754),
     accent: Color(0xFF2D78FF),
     textPrimary: Color(0xFFFFFFFF),
-    textSecondary: Color(0xFFC8CFD8),
-    scrim: Color(0xD914243A),
-    cardBorder: Color(0xFF54749A),
+    textSecondary: Color(0xFFB8C7DC),
+    scrim: Color(0xE60B1526),
+    cardBorder: Color(0xFF3A567A),
     brickRed: Color(0xFFFF5A4F),
     brickYellow: Color(0xFFFFC629),
     brickGreen: Color(0xFF2DBE60),
     brickPurple: Color(0xFF8454E8),
     brickHighlight: Color(0xFFFFFFFF),
-    hardShadow: Color(0xFF0C315F),
-    pixelGrid: Color(0xFF294665),
+    hardShadow: Color(0xFF0A2447),
+    pixelGrid: Color(0xFF243D5C),
   );
 
   static const AppTokens light = AppTokens(
     background: Color(0xFFEFF7FF),
     surface: Color(0xFFFFFFFF),
-    surfaceVariant: Color(0xFFF4F9FF),
+    surfaceVariant: Color(0xFFE6F0FC),
     accent: Color(0xFF2D78FF),
-    textPrimary: Color(0xFF1E2A3A),
-    textSecondary: Color(0xFF6B7280),
-    scrim: Color(0x991E2A3A),
-    cardBorder: Color(0xFFD8E8F8),
+    textPrimary: Color(0xFF182433),
+    textSecondary: Color(0xFF52647A),
+    scrim: Color(0xCC142238),
+    cardBorder: Color(0xFFC5DBF2),
     brickRed: Color(0xFFFF5A4F),
     brickYellow: Color(0xFFFFC629),
     brickGreen: Color(0xFF2DBE60),
@@ -120,8 +120,13 @@ class AppTokens extends ThemeExtension<AppTokens> {
   /// 浅色积木底（积木黄/天空青）上的深色高对比前景。
   static const Color onLightBrick = Color(0xFF1E2A3A);
 
-  /// Warm yellow highlight for ratings, stars and small achievements.
+  /// Warm cyan accent for ratings, stars and small achievements.
   static const Color cyanAccent = Color(0xFF28BFD6);
+
+  /// 根据背景色亮度自动挑选高对比度前景色（浅底配深墨色，深底配纯白）。
+  static Color contrastOn(Color color) {
+    return color.computeLuminance() > 0.45 ? onLightBrick : Colors.white;
+  }
 
   /// Reads the tokens from [context], falling back to [dark] so a missing
   /// extension can never null-crash.

@@ -648,14 +648,25 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final playerTheme = ThemeData.dark(useMaterial3: true);
+    final playerTheme = ThemeData.dark(useMaterial3: true).copyWith(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: AppTokens.dark.accent,
+        brightness: Brightness.dark,
+      ).copyWith(
+        primary: AppTokens.dark.accent,
+        onPrimary: Colors.white,
+        surface: AppTokens.dark.surface,
+        onSurface: AppTokens.dark.textPrimary,
+      ),
+      extensions: const [AppTokens.dark],
+    );
 
     final controlsTheme = MaterialDesktopVideoControlsThemeData(
       visibleOnMount: true,
       playAndPauseOnTap: true,
       controlsHoverDuration: const Duration(seconds: 6),
-      seekBarPositionColor: playerTheme.colorScheme.primary,
-      seekBarThumbColor: playerTheme.colorScheme.primary,
+      seekBarPositionColor: AppTokens.dark.accent,
+      seekBarThumbColor: AppTokens.dark.accent,
       topButtonBar: [
         Expanded(
           child: Text(

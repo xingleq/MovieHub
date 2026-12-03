@@ -43,7 +43,7 @@ extension AppSectionPresentation on AppSection {
   /// 积木世界规范 §4.1 调色板：每个分区固定一种品牌色。
   Color get color => switch (this) {
     AppSection.home => const Color(0xFFFFC629),      // 积木黄
-    AppSection.games => AppSection.settings.color,
+    AppSection.games => const Color(0xFFFF7A2F),     // 活力橙
     AppSection.anime => const Color(0xFF2DBE60),     // 草地绿
     AppSection.movies => const Color(0xFF8454E8),    // 魔法紫
     AppSection.tv => const Color(0xFF28BFD6),        // 天空青

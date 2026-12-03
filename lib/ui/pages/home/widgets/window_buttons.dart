@@ -31,7 +31,7 @@ class WindowControlButtons extends StatelessWidget {
           tooltip: '最大化 / 还原',
           icon: Icons.crop_square_rounded,
           color: tokens.brickYellow,
-          foreground: tokens.hardShadow,
+          foreground: AppTokens.onLightBrick,
           onPressed: () => unawaited(controls.toggleMaximize()),
         ),
         const SizedBox(width: AppSpacing.sm),
@@ -107,15 +107,15 @@ class _WindowBrickButtonState extends State<_WindowBrickButton> {
             duration: AppDurations.hover,
             curve: Curves.easeOutBack,
             child: SizedBox(
-              width: 46,
-              height: 50,
+              width: 40,
+              height: 42,
               child: Stack(
                 children: [
                   Positioned.fill(
-                    top: 6,
+                    top: 4,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: tokens.hardShadow,
+                        color: tokens.hardShadow.withValues(alpha: 0.7),
                         borderRadius: const BorderRadius.all(
                           Radius.circular(AppRadius.sm),
                         ),
@@ -123,7 +123,7 @@ class _WindowBrickButtonState extends State<_WindowBrickButton> {
                     ),
                   ),
                   Positioned.fill(
-                    bottom: 6,
+                    bottom: 4,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: widget.color,
@@ -133,14 +133,14 @@ class _WindowBrickButtonState extends State<_WindowBrickButton> {
                         border: Border.all(
                           color: _focused
                               ? tokens.brickHighlight
-                              : widget.color,
-                          width: _focused ? 3 : 2,
+                              : tokens.brickHighlight.withValues(alpha: 0.35),
+                          width: _focused ? 2.5 : 1.5,
                         ),
                         boxShadow: _focused
                             ? [
                                 BoxShadow(
                                   color: tokens.accent.withValues(alpha: 0.5),
-                                  blurRadius: 18,
+                                  blurRadius: 16,
                                 ),
                               ]
                             : const [],
@@ -148,7 +148,7 @@ class _WindowBrickButtonState extends State<_WindowBrickButton> {
                       child: Icon(
                         widget.icon,
                         color: widget.foreground,
-                        size: 28,
+                        size: 22,
                       ),
                     ),
                   ),

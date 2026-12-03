@@ -742,7 +742,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                           top: AppSpacing.md,
                           left: AppSpacing.xl,
                           // Keeps clear of the window buttons where they exist.
-                          right: windowControlsSupported ? 150 : AppSpacing.xl,
+                          right: windowControlsSupported ? 168 : AppSpacing.xl,
                           child: FocusScope(
                             node: _navigationFocus,
                             descendantsAreFocusable: _playerItem == null,
@@ -769,9 +769,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                         if (windowControlsSupported)
                           const Positioned(
                             top: AppSpacing.md,
-                            right: AppSpacing.sm,
-                            height: 58,
-                            child: WindowControlButtons(),
+                            right: AppSpacing.lg,
+                            height: 64,
+                            child: Center(child: WindowControlButtons()),
                           ),
                         if (_playerItem == null &&
                             !_games.playing &&
@@ -1339,6 +1339,7 @@ class _DefaultBackgroundLayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -1349,7 +1350,9 @@ class _DefaultBackgroundLayer extends StatelessWidget {
           filterQuality: FilterQuality.medium,
           semanticLabel: '应用默认背景',
         ),
-        ColoredBox(color: tokens.background.withValues(alpha: 0.42)),
+        ColoredBox(
+          color: tokens.background.withValues(alpha: isDark ? 0.86 : 0.88),
+        ),
       ],
     );
   }

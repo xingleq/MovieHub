@@ -34,18 +34,28 @@ class CatalogToolbar extends StatelessWidget {
               controller: searchController,
               decoration: InputDecoration(
                 hintText: '搜索番剧、电影、演员',
+                filled: true,
+                fillColor: tokens.surface.withValues(alpha: 0.94),
                 isDense: true,
-                prefixIcon: const Center(
+                prefixIcon: Center(
                   widthFactor: 1,
                   heightFactor: 1,
-                  child: BlockIcon(AppAssets.search, size: 28),
+                  child: BlockIcon(
+                    AppAssets.search,
+                    size: 20,
+                    color: tokens.textSecondary,
+                  ),
                 ),
                 suffixIcon: searchController.text.isEmpty
                     ? null
                     : IconButton(
                         tooltip: '清空搜索',
                         onPressed: onClearSearch,
-                        icon: const BlockIcon(AppAssets.close, size: 24),
+                        icon: BlockIcon(
+                          AppAssets.close,
+                          size: 18,
+                          color: tokens.textSecondary,
+                        ),
                       ),
               ),
             ),
@@ -61,21 +71,22 @@ class CatalogToolbar extends StatelessWidget {
               PopupMenuItem(value: key, child: Text(key.label)),
           ],
           child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm + 2,
-            ),
+            height: 46,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
             decoration: BoxDecoration(
               color: tokens.brickYellow,
               borderRadius: const BorderRadius.all(
                 Radius.circular(AppRadius.md),
               ),
-              border: Border.all(color: tokens.cardBorder, width: 2),
+              border: Border.all(
+                color: tokens.brickHighlight.withValues(alpha: 0.55),
+                width: 1.5,
+              ),
               boxShadow: [
                 BoxShadow(
-                  color: tokens.hardShadow,
+                  color: tokens.hardShadow.withValues(alpha: 0.4),
                   blurRadius: 0,
-                  offset: const Offset(3, 3),
+                  offset: const Offset(0, 4),
                 ),
               ],
             ),
@@ -84,7 +95,7 @@ class CatalogToolbar extends StatelessWidget {
               children: [
                 BlockIcon.fromMaterial(
                   Icons.sort,
-                  size: 24,
+                  size: 20,
                   color: AppTokens.onLightBrick,
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -93,11 +104,12 @@ class CatalogToolbar extends StatelessWidget {
                   style: const TextStyle(
                     color: AppTokens.onLightBrick,
                     fontWeight: FontWeight.w700,
+                    fontSize: 14,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.xs),
-                Icon(
-                  Icons.keyboard_arrow_down,
+                const Icon(
+                  Icons.keyboard_arrow_down_rounded,
                   size: 18,
                   color: AppTokens.onLightBrick,
                 ),

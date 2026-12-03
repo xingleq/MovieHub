@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../app/app_section.dart';
 import '../../app/game_library_controller.dart';
 import '../../core/games/local_game.dart';
+import '../../theme/app_assets.dart';
 import '../../theme/app_tokens.dart';
 import '../games/game_card.dart';
 import '../games/rawg_attribution.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/jelly_button.dart';
 import '../widgets/message_banner.dart';
 import '../widgets/section_header.dart';
@@ -38,7 +41,6 @@ class _GamesPageState extends State<GamesPage> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.games;
-    final tokens = AppTokens.of(context);
     final visible = controller.visibleGames;
     final recent =
         visible.where((game) => game.record.lastPlayedAt != null).toList()
@@ -61,29 +63,57 @@ class _GamesPageState extends State<GamesPage> {
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.all(AppSpacing.xl),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.lg,
+            AppSpacing.xl,
+            AppSpacing.lg,
+          ),
           sliver: SliverList.list(
             children: [
-              const SectionHeader(title: '游戏'),
-              if (controller.error case final String error)
+              PageHeader(
+                title: '游戏',
+                iconAsset: AppAssets.play,
+                accentColor: AppSection.games.color,
+                subtitle: '共 ${visible.length} 款游戏',
+                trailing: OutlinedButton.icon(
+                  onPressed: widget.onManage,
+                  icon: const Icon(Icons.tune_rounded, size: 18),
+                  label: const Text('游戏管理'),
+                ),
+              ),
+              if (controller.error case final String error) ...[
+                const SizedBox(height: AppSpacing.md),
                 MessageBanner(
                   icon: Icons.error_outline,
                   message: error,
                   onClose: controller.clearError,
                 ),
-              if (controller.notice case final String notice)
+              ],
+              if (controller.notice case final String notice) ...[
+                const SizedBox(height: AppSpacing.md),
                 MessageBanner(
                   icon: Icons.schedule,
                   message: notice,
                   onClose: controller.clearNotice,
                 ),
-              if (controller.scanning) const LinearProgressIndicator(),
-              if (controller.activeGame case final LocalGame active)
-                TextButton(
-                  onPressed: () => unawaited(controller.activateGame()),
-                  child: Text('返回正在运行的游戏 · ${active.title}'),
+              ],
+              if (controller.scanning) ...[
+                const SizedBox(height: AppSpacing.md),
+                const LinearProgressIndicator(),
+              ],
+              if (controller.activeGame case final LocalGame active) ...[
+                const SizedBox(height: AppSpacing.md),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.icon(
+                    onPressed: () => unawaited(controller.activateGame()),
+                    icon: const Icon(Icons.sports_esports_rounded, size: 20),
+                    label: Text('返回正在运行的游戏 · ${active.title}'),
+                  ),
                 ),
-              const SizedBox(height: AppSpacing.md),
+              ],
+              const SizedBox(height: AppSpacing.lg),
               if (featured != null)
                 _FeaturedGame(
                   game: featured,
@@ -91,13 +121,15 @@ class _GamesPageState extends State<GamesPage> {
                   onDetails: () => widget.onDetails(featured),
                 )
               else
-                Text(
-                  visible.isEmpty
-                      ? '还没有可用游戏。请在家长设置中添加游戏目录、确认启动程序并允许家庭游玩。'
-                      : '这个列表暂时没有游戏。',
-                  style: TextStyle(color: tokens.textSecondary),
+                EmptyState(
+                  icon: Icons.sports_esports_outlined,
+                  accentColor: AppSection.games.color,
+                  title: visible.isEmpty ? '还没有可用游戏' : '这个列表暂时没有游戏',
+                  message: visible.isEmpty
+                      ? '请在家长设置中添加游戏目录、确认启动程序并允许家庭游玩。'
+                      : '切换上方筛选条件看看其他游戏。',
                 ),
-              const SizedBox(height: AppSpacing.md),
+              const SizedBox(height: AppSpacing.lg),
               Wrap(
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.sm,
@@ -113,10 +145,6 @@ class _GamesPageState extends State<GamesPage> {
                       selected: _filter == filter,
                       onSelected: (_) => setState(() => _filter = filter),
                     ),
-                  TextButton(
-                    onPressed: widget.onManage,
-                    child: const Text('游戏管理'),
-                  ),
                   if (items.any(
                         (game) =>
                             game.record.metadata?.source ==
@@ -131,7 +159,12 @@ class _GamesPageState extends State<GamesPage> {
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            0,
+            AppSpacing.xl,
+            AppSpacing.xxl,
+          ),
           sliver: SliverGrid.builder(
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 220,
@@ -182,48 +215,126 @@ class _FeaturedGame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.lg),
-      child: Stack(
-        children: [
-          Positioned.fill(child: GameArtwork(game: game, backdrop: true)),
-          Positioned.fill(
-            child: ColoredBox(color: tokens.scrim.withValues(alpha: 0.66)),
+    final metadata = game.record.metadata;
+    final tags = [
+      if (metadata?.year case final int year) '$year',
+      if (metadata case GameMetadata(:final platforms)
+          when platforms.isNotEmpty)
+        platforms,
+    ];
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        border: Border.all(color: tokens.cardBorder, width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: tokens.hardShadow.withValues(alpha: 0.25),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  game.title,
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    color: tokens.brickHighlight,
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.xl - 1.5),
+        child: Stack(
+          children: [
+            Positioned.fill(child: GameArtwork(game: game, backdrop: true)),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      tokens.scrim.withValues(alpha: 0.9),
+                      tokens.scrim.withValues(alpha: 0.62),
+                      tokens.scrim.withValues(alpha: 0.25),
+                    ],
+                    stops: const [0, 0.55, 1],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.md),
-                Wrap(
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.sm,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (game.canLaunch)
-                      JellyButton(
-                        icon: Icons.play_arrow_rounded,
-                        label: '开始游戏',
-                        onPressed: onPlay,
+                    Text(
+                      game.title,
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(
+                            color: tokens.brickHighlight,
+                            shadows: [
+                              Shadow(color: tokens.scrim, blurRadius: 12),
+                            ],
+                          ),
+                    ),
+                    if (tags.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        tags.join(' · '),
+                        style: TextStyle(
+                          color: tokens.brickHighlight.withValues(alpha: 0.82),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    JellyButton(
-                      icon: Icons.info_outline,
-                      label: '游戏详情',
-                      onPressed: onDetails,
+                    ],
+                    if (metadata case GameMetadata(:final description)
+                        when description.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: tokens.brickHighlight.withValues(alpha: 0.88),
+                          fontSize: 14,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.lg),
+                    Wrap(
+                      spacing: AppSpacing.md,
+                      runSpacing: AppSpacing.sm,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (game.canLaunch)
+                          JellyButton(
+                            icon: Icons.play_arrow_rounded,
+                            label: '开始游戏',
+                            tone: JellyTone.sunny,
+                            onPressed: onPlay,
+                          ),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.black.withValues(
+                              alpha: 0.42,
+                            ),
+                            foregroundColor: tokens.brickHighlight,
+                            side: BorderSide(
+                              color: tokens.brickHighlight.withValues(
+                                alpha: 0.55,
+                              ),
+                              width: 1.5,
+                            ),
+                          ),
+                          onPressed: onDetails,
+                          icon: const Icon(Icons.info_outline, size: 20),
+                          label: const Text('游戏详情'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -238,6 +349,7 @@ class GameDetailsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
     final metadata = game.record.metadata;
     final tags = [
       if (metadata?.year case final int year) '$year',
@@ -254,21 +366,65 @@ class GameDetailsDialog extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (tags.isNotEmpty) Text(tags.join(' · ')),
+              if (tags.isNotEmpty)
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    for (final tag in tags)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm + 2,
+                          vertical: AppSpacing.xs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.surfaceVariant,
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(AppRadius.sm),
+                          ),
+                          border: Border.all(color: tokens.cardBorder),
+                        ),
+                        child: Text(
+                          tag,
+                          style: TextStyle(
+                            color: tokens.textPrimary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               if (metadata case GameMetadata(
                 :final description,
               ) when description.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.md),
-                Text(description),
+                Text(
+                  description,
+                  style: TextStyle(color: tokens.textSecondary, height: 1.6),
+                ),
               ],
-              if (!game.canLaunch) const Text('请在游戏管理中确认启动程序。'),
+              if (!game.canLaunch) ...[
+                const SizedBox(height: AppSpacing.md),
+                const MessageBanner(
+                  icon: Icons.info_outline,
+                  message: '请在游戏管理中确认启动程序。',
+                ),
+              ],
               const SizedBox(height: AppSpacing.md),
-              AspectRatio(
-                aspectRatio: 16 / 9,
-                child: GameArtwork(game: game, backdrop: true),
+              ClipRRect(
+                borderRadius: const BorderRadius.all(
+                  Radius.circular(AppRadius.md),
+                ),
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: GameArtwork(game: game, backdrop: true),
+                ),
               ),
-              if (metadata?.source == GameMetadataSource.rawg)
+              if (metadata?.source == GameMetadataSource.rawg) ...[
+                const SizedBox(height: AppSpacing.xs),
                 const RawgAttribution(),
+              ],
             ],
           ),
         ),
@@ -278,14 +434,22 @@ class GameDetailsDialog extends StatelessWidget {
           onPressed: () => Navigator.pop(context),
           child: const Text('关闭'),
         ),
-        TextButton(
+        OutlinedButton.icon(
           onPressed: () => Navigator.pop(context, GameDetailsAction.favorite),
-          child: Text(game.record.favorite ? '取消收藏' : '收藏游戏'),
+          icon: Icon(
+            game.record.favorite
+                ? Icons.favorite_rounded
+                : Icons.favorite_border_rounded,
+            size: 18,
+            color: game.record.favorite ? tokens.brickRed : null,
+          ),
+          label: Text(game.record.favorite ? '取消收藏' : '收藏游戏'),
         ),
         if (game.canLaunch)
           JellyButton(
             icon: Icons.play_arrow_rounded,
             label: '开始游戏',
+            tone: JellyTone.sunny,
             onPressed: () => Navigator.pop(context, GameDetailsAction.play),
           ),
       ],

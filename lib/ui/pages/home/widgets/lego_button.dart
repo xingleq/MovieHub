@@ -25,28 +25,35 @@ class LegoButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return FocusScale(
       onActivate: onPressed,
       autofocus: autofocus,
-      focusScale: 1.05,
+      focusScale: 1.04,
       hoverScale: 1.02,
       builder: (context, status) {
-        final faceColor = primary ? tokens.accent : tokens.surface;
-        final foreground = primary ? tokens.brickHighlight : tokens.accent;
+        final faceColor = primary
+            ? tokens.accent
+            : isDark
+            ? tokens.surfaceVariant.withValues(alpha: 0.94)
+            : tokens.surface.withValues(alpha: 0.96);
+        final foreground = primary ? tokens.brickHighlight : tokens.textPrimary;
         final lift = status.pressed
-            ? 5.0
+            ? 4.0
             : status.highlighted
             ? 0.0
-            : 3.0;
+            : 2.0;
         return SizedBox(
-          height: subtitle == null ? 58 : 76,
+          height: subtitle == null ? 54 : 68,
           child: Stack(
             children: [
               Positioned.fill(
-                top: 7,
+                top: 5,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: primary ? tokens.hardShadow : tokens.cardBorder,
+                    color: primary
+                        ? tokens.hardShadow
+                        : tokens.hardShadow.withValues(alpha: 0.35),
                     borderRadius: const BorderRadius.all(
                       Radius.circular(AppRadius.md),
                     ),
@@ -59,7 +66,7 @@ class LegoButton extends StatelessWidget {
                 left: 0,
                 right: 0,
                 top: lift,
-                bottom: 7 - lift,
+                bottom: 5 - lift,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: faceColor,
@@ -68,17 +75,17 @@ class LegoButton extends StatelessWidget {
                     ),
                     border: Border.all(
                       color: status.focused
-                          ? tokens.brickHighlight
+                          ? tokens.brickYellow
                           : primary
-                          ? tokens.accent
+                          ? tokens.brickHighlight.withValues(alpha: 0.35)
                           : tokens.cardBorder,
-                      width: status.focused ? 3 : 2,
+                      width: status.focused ? 3 : 1.5,
                     ),
                     boxShadow: status.highlighted
                         ? [
                             BoxShadow(
-                              color: tokens.accent.withValues(alpha: 0.42),
-                              blurRadius: 22,
+                              color: tokens.accent.withValues(alpha: 0.36),
+                              blurRadius: 18,
                             ),
                           ]
                         : const [],
@@ -92,8 +99,8 @@ class LegoButton extends StatelessWidget {
                       children: [
                         SvgPicture.asset(
                           iconAsset,
-                          width: 30,
-                          height: 30,
+                          width: 24,
+                          height: 24,
                           colorFilter: ColorFilter.mode(
                             foreground,
                             BlendMode.srcIn,
@@ -111,7 +118,7 @@ class LegoButton extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: foreground,
-                                  fontSize: 18,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
@@ -121,8 +128,8 @@ class LegoButton extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: foreground.withValues(alpha: 0.82),
-                                    fontSize: 13,
+                                    color: foreground.withValues(alpha: 0.8),
+                                    fontSize: 12,
                                   ),
                                 ),
                             ],

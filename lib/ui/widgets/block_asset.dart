@@ -30,12 +30,13 @@ class BlockIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final resolvedColor = color ?? IconTheme.of(context).color;
     final asset = this.asset;
     if (asset == null) {
       return Icon(
         fallbackIcon,
         size: size,
-        color: color,
+        color: resolvedColor,
         semanticLabel: semanticLabel,
       );
     }
@@ -45,9 +46,9 @@ class BlockIcon extends StatelessWidget {
       height: size,
       fit: BoxFit.contain,
       semanticsLabel: semanticLabel,
-      colorFilter: color == null
+      colorFilter: resolvedColor == null
           ? null
-          : ColorFilter.mode(color!, BlendMode.srcIn),
+          : ColorFilter.mode(resolvedColor, BlendMode.srcIn),
     );
   }
 
@@ -135,8 +136,9 @@ class BlockIllustration extends StatelessWidget {
       height: size,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: tokens.brickHighlight,
+        color: tokens.surfaceVariant,
         borderRadius: const BorderRadius.all(Radius.circular(AppRadius.lg)),
+        border: Border.all(color: tokens.cardBorder, width: 1.5),
       ),
       child: Padding(
         padding: EdgeInsets.all(size * 0.2),
@@ -144,6 +146,7 @@ class BlockIllustration extends StatelessWidget {
           asset,
           fit: BoxFit.contain,
           semanticsLabel: semanticLabel,
+          colorFilter: ColorFilter.mode(tokens.accent, BlendMode.srcIn),
         ),
       ),
     );

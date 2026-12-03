@@ -157,8 +157,11 @@ class _HomePageState extends State<HomePage> {
                           GameMetadataSource.rawg,
                     ))
                       Padding(
-                        padding: EdgeInsets.only(left: horizontalPadding),
-                        child: const RawgAttribution(),
+                        padding: EdgeInsets.only(
+                          left: horizontalPadding,
+                          bottom: AppSpacing.xs,
+                        ),
+                        child: const RawgAttribution(onDarkBackdrop: true),
                       )
                     else
                       const SizedBox(height: AppSpacing.xl),
@@ -242,6 +245,15 @@ class _HomePageState extends State<HomePage> {
       );
     }
     final game = entry.game!;
+    final tokens = AppTokens.of(context);
+    final metadata = game.record.metadata;
+    final tags = <String>[
+      '游戏',
+      if (metadata?.year case final int year) '$year',
+      if (metadata case GameMetadata(:final platforms)
+          when platforms.isNotEmpty)
+        platforms,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -251,11 +263,37 @@ class _HomePageState extends State<HomePage> {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-            color: AppTokens.of(context).brickHighlight,
+            color: tokens.brickHighlight,
+            fontSize: compact ? 40 : 48,
+            height: 1.1,
+            fontWeight: FontWeight.w700,
+            shadows: [
+              Shadow(color: tokens.scrim, blurRadius: 16),
+              const Shadow(color: Colors.black87, blurRadius: 8),
+            ],
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        const _InfoTag(label: '游戏'),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [for (final tag in tags) _InfoTag(label: tag)],
+        ),
+        if (metadata case GameMetadata(:final description)
+            when description.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            description,
+            maxLines: compact ? 2 : 3,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: tokens.brickHighlight.withValues(alpha: 0.92),
+              fontSize: compact ? 15 : 16,
+              height: 1.6,
+              shadows: [Shadow(color: tokens.scrim, blurRadius: 10)],
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpacing.lg),
         Row(
           children: [
@@ -538,24 +576,51 @@ class _EmptyHome extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         const BackdropPlaceholder(),
-        ColoredBox(color: tokens.scrim.withValues(alpha: 0.24)),
+        ColoredBox(color: tokens.background.withValues(alpha: 0.55)),
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xl),
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Container(
+              margin: const EdgeInsets.all(AppSpacing.xl),
+              padding: const EdgeInsets.all(AppSpacing.xxl),
+              decoration: BoxDecoration(
+                color: tokens.surface.withValues(alpha: 0.94),
+                borderRadius: const BorderRadius.all(
+                  Radius.circular(AppRadius.xl),
+                ),
+                border: Border.all(color: tokens.cardBorder, width: 2),
+                boxShadow: [
+                  BoxShadow(
+                    color: tokens.hardShadow.withValues(alpha: 0.25),
+                    blurRadius: 24,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.video_library_rounded,
-                    size: 72,
-                    color: tokens.accent,
+                  Container(
+                    width: 72,
+                    height: 72,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: tokens.accent.withValues(alpha: 0.14),
+                      borderRadius: const BorderRadius.all(
+                        Radius.circular(AppRadius.lg),
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.video_library_rounded,
+                      size: 40,
+                      color: tokens.accent,
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   Text(
                     '欢迎来到 MovieHub',
                     style: Theme.of(context).textTheme.headlineMedium,
+                    textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Text(

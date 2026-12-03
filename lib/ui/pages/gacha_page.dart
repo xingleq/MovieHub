@@ -15,9 +15,10 @@ import '../widgets/message_banner.dart';
 import '../widgets/section_header.dart';
 
 class GachaPage extends StatefulWidget {
-  const GachaPage({super.key, required this.packs});
+  const GachaPage({super.key, required this.packs, this.store});
 
   final GachaPacksController packs;
+  final GachaStore? store;
 
   @override
   State<GachaPage> createState() => _GachaPageState();
@@ -43,7 +44,7 @@ class _GachaPageState extends State<GachaPage> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _store = GachaStore();
+    _store = widget.store ?? GachaStore();
     _flipController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 680),
@@ -197,11 +198,11 @@ class _GachaPageState extends State<GachaPage> with TickerProviderStateMixin {
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             AppSpacing.xl,
             AppSpacing.lg,
             AppSpacing.xl,
-            AppSpacing.xxl,
+            owned.isEmpty ? AppSpacing.xxl : 0,
           ),
           sliver: SliverList(
             delegate: SliverChildListDelegate([
@@ -261,13 +262,20 @@ class _GachaPageState extends State<GachaPage> with TickerProviderStateMixin {
                 ),
                 const SizedBox(height: AppSpacing.md),
               ],
-              if (owned.isEmpty)
-                _EmptyPack(filtered: selectedSeries != null)
-              else
-                _OwnedGrid(ownedCards: owned),
+              if (owned.isEmpty) _EmptyPack(filtered: selectedSeries != null),
             ]),
           ),
         ),
+        if (owned.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.xl,
+              0,
+              AppSpacing.xl,
+              AppSpacing.xxl,
+            ),
+            sliver: _OwnedGrid(ownedCards: owned),
+          ),
       ],
     );
   }
@@ -636,6 +644,9 @@ class _QuestionCard extends StatelessWidget {
 class _CardFace extends StatelessWidget {
   const _CardFace({required this.card, this.compact = false});
 
+  static const compactWidth = 170.0;
+  static const compactHeight = 236.0;
+
   final GachaCard card;
   final bool compact;
 
@@ -648,8 +659,8 @@ class _CardFace extends StatelessWidget {
       borderRadius: const BorderRadius.all(Radius.circular(AppRadius.md)),
       onTap: () => _openCardPreview(context, actual),
       child: Container(
-        width: compact ? 170 : 260,
-        height: compact ? 236 : 360,
+        width: compact ? compactWidth : 260,
+        height: compact ? compactHeight : 360,
         clipBehavior: Clip.antiAlias,
         padding: EdgeInsets.all(compact ? 5 : 7),
         decoration: BoxDecoration(
@@ -671,7 +682,14 @@ class _CardFace extends StatelessWidget {
               borderRadius: const BorderRadius.all(
                 Radius.circular(AppRadius.sm),
               ),
-              child: _CardArtwork(card: actual, rarityColor: rarityColor),
+              child: _CardArtwork(
+                card: actual,
+                rarityColor: rarityColor,
+                cacheWidth: compact
+                    ? (compactWidth * MediaQuery.devicePixelRatioOf(context))
+                          .ceil()
+                    : null,
+              ),
             ),
             _PixelStud(
               alignment: Alignment.topLeft,
@@ -775,10 +793,15 @@ void _openCardPreview(BuildContext context, GachaCard card) {
 }
 
 class _CardArtwork extends StatelessWidget {
-  const _CardArtwork({required this.card, required this.rarityColor});
+  const _CardArtwork({
+    required this.card,
+    required this.rarityColor,
+    this.cacheWidth,
+  });
 
   final GachaCard card;
   final Color rarityColor;
+  final int? cacheWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -799,6 +822,7 @@ class _CardArtwork extends StatelessWidget {
           : Image.file(
               File(path),
               fit: BoxFit.contain,
+              cacheWidth: cacheWidth,
               errorBuilder: (context, error, stackTrace) =>
                   _FallbackArtwork(card: card),
             ),
@@ -888,42 +912,64 @@ class _OwnedGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: AppSpacing.lg,
-      runSpacing: AppSpacing.lg,
-      children: [
-        for (final owned in ownedCards)
-          Stack(
-            children: [
-              _CardFace(card: owned.card, compact: true),
-              Positioned(
-                right: AppSpacing.sm,
-                top: AppSpacing.sm,
-                child: IgnorePointer(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: AppSpacing.xs,
-                    ),
-                    decoration: const BoxDecoration(
-                      color: Color(0xDD17324F),
-                      borderRadius: BorderRadius.all(
-                        Radius.circular(AppRadius.pill),
-                      ),
-                    ),
-                    child: Text(
-                      'x${owned.count}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        const spacing = AppSpacing.lg;
+        const cardWidth = _CardFace.compactWidth;
+        final width = constraints.crossAxisExtent;
+        final columns = math.max(
+          1,
+          ((width + spacing) / (cardWidth + spacing)).floor(),
+        );
+        final gridWidth = columns * cardWidth + (columns - 1) * spacing;
+        return SliverPadding(
+          padding: EdgeInsets.only(right: math.max(0.0, width - gridWidth)),
+          sliver: SliverGrid.builder(
+            itemCount: ownedCards.length,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: spacing,
+              mainAxisSpacing: spacing,
+              mainAxisExtent: _CardFace.compactHeight,
+            ),
+            itemBuilder: (context, index) {
+              final owned = ownedCards[index];
+              final tokens = AppTokens.of(context);
+              return Stack(
+                key: ValueKey(owned.card.id),
+                children: [
+                  _CardFace(card: owned.card, compact: true),
+                  Positioned(
+                    right: AppSpacing.sm,
+                    top: AppSpacing.sm,
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: AppSpacing.xs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.surface.withValues(alpha: 0.96),
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(AppRadius.pill),
+                          ),
+                        ),
+                        child: Text(
+                          'x${owned.count}',
+                          style: TextStyle(
+                            color: tokens.textPrimary,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
-      ],
+        );
+      },
     );
   }
 }

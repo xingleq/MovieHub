@@ -6,10 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../app/app_section.dart';
-import '../../core/media/media_group.dart';
+import '../../app/library_search.dart';
+import '../../core/games/local_game.dart';
 import '../../core/tmdb/tmdb_client.dart';
 import '../../theme/app_assets.dart';
 import '../../theme/app_tokens.dart';
+import '../games/game_card.dart';
+import '../games/rawg_attribution.dart';
 import 'block_asset.dart';
 import 'cached_tmdb_image.dart';
 import 'gamepad_actions.dart';
@@ -27,9 +30,9 @@ class ImmersiveTopNav extends StatefulWidget {
 
   final AppSection selected;
   final ValueChanged<AppSection> onSelected;
-  final List<MediaGroup> searchResults;
+  final List<LibrarySearchResult> searchResults;
   final ValueChanged<String> onSearch;
-  final ValueChanged<MediaGroup> onOpenResult;
+  final ValueChanged<LibrarySearchResult> onOpenResult;
   final List<AppSection> sections;
 
   @override
@@ -39,6 +42,8 @@ class ImmersiveTopNav extends StatefulWidget {
 class _ImmersiveTopNavState extends State<ImmersiveTopNav> {
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
+  final _searchButtonFocus = FocusNode();
+  final _firstResultFocus = FocusNode();
   var _searching = false;
   var _submitted = false;
 
@@ -56,6 +61,8 @@ class _ImmersiveTopNavState extends State<ImmersiveTopNav> {
   void dispose() {
     _searchController.dispose();
     _searchFocusNode.dispose();
+    _searchButtonFocus.dispose();
+    _firstResultFocus.dispose();
     super.dispose();
   }
 
@@ -74,7 +81,7 @@ class _ImmersiveTopNavState extends State<ImmersiveTopNav> {
     });
   }
 
-  void _closeSearch() {
+  void _closeSearch({bool restoreFocus = true}) {
     _searchFocusNode.unfocus();
     _searchController.clear();
     widget.onSearch('');
@@ -82,6 +89,9 @@ class _ImmersiveTopNavState extends State<ImmersiveTopNav> {
       _searching = false;
       _submitted = false;
     });
+    if (restoreFocus) {
+      _searchButtonFocus.requestFocus();
+    }
   }
 
   void _submitSearch() {
@@ -91,6 +101,14 @@ class _ImmersiveTopNavState extends State<ImmersiveTopNav> {
     }
     setState(() => _submitted = true);
     widget.onSearch(query);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _searching && widget.searchResults.isNotEmpty) {
+        _firstResultFocus.requestFocus();
+        if (_firstResultFocus.context case final BuildContext resultContext) {
+          Scrollable.ensureVisible(resultContext);
+        }
+      }
+    });
   }
 
   @override
@@ -170,6 +188,7 @@ class _ImmersiveTopNavState extends State<ImmersiveTopNav> {
                               selected: widget.selected,
                               sections: widget.sections,
                               onSearch: _openSearch,
+                              searchButtonFocus: _searchButtonFocus,
                               onSelected: widget.onSelected,
                             ),
                     ),
@@ -185,9 +204,10 @@ class _ImmersiveTopNavState extends State<ImmersiveTopNav> {
                             width: width,
                             child: _SearchResults(
                               results: widget.searchResults,
-                              onOpen: (group) {
-                                _closeSearch();
-                                widget.onOpenResult(group);
+                              firstResultFocus: _firstResultFocus,
+                              onOpen: (result) {
+                                _closeSearch(restoreFocus: false);
+                                widget.onOpenResult(result);
                               },
                             ),
                           ),
@@ -253,12 +273,14 @@ class _NavigationBar extends StatelessWidget {
     required this.selected,
     required this.sections,
     required this.onSearch,
+    required this.searchButtonFocus,
     required this.onSelected,
   });
 
   final AppSection selected;
   final List<AppSection> sections;
   final VoidCallback onSearch;
+  final FocusNode searchButtonFocus;
   final ValueChanged<AppSection> onSelected;
 
   @override
@@ -278,6 +300,7 @@ class _NavigationBar extends StatelessWidget {
             const _MovieHubWordmark(),
             const SizedBox(width: AppSpacing.sm),
             IconButton(
+              focusNode: searchButtonFocus,
               tooltip: '搜索（Ctrl+K）',
               onPressed: onSearch,
               icon: const BlockIcon(AppAssets.search, size: 26),
@@ -560,15 +583,25 @@ class _SearchBar extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.xs),
           Expanded(
-            child: TextField(
-              controller: controller,
-              focusNode: focusNode,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => onSubmit(),
-              decoration: const InputDecoration(
-                hintText: '搜索影片、剧集或文件名',
-                border: InputBorder.none,
-                filled: false,
+            child: Actions(
+              actions: {
+                GamepadSubmitIntent: CallbackAction<GamepadSubmitIntent>(
+                  onInvoke: (_) {
+                    onSubmit();
+                    return null;
+                  },
+                ),
+              },
+              child: TextField(
+                controller: controller,
+                focusNode: focusNode,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => onSubmit(),
+                decoration: const InputDecoration(
+                  hintText: '搜索游戏、电影、剧集或视频文件名',
+                  border: InputBorder.none,
+                  filled: false,
+                ),
               ),
             ),
           ),
@@ -585,10 +618,15 @@ class _SearchBar extends StatelessWidget {
 }
 
 class _SearchResults extends StatelessWidget {
-  const _SearchResults({required this.results, required this.onOpen});
+  const _SearchResults({
+    required this.results,
+    required this.firstResultFocus,
+    required this.onOpen,
+  });
 
-  final List<MediaGroup> results;
-  final ValueChanged<MediaGroup> onOpen;
+  final List<LibrarySearchResult> results;
+  final FocusNode firstResultFocus;
+  final ValueChanged<LibrarySearchResult> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -613,50 +651,91 @@ class _SearchResults extends StatelessWidget {
                 padding: EdgeInsets.all(AppSpacing.xl),
                 child: Center(child: Text('没有找到匹配内容')),
               )
-            : ListView.separated(
+            : ListView(
                 padding: const EdgeInsets.all(AppSpacing.sm),
                 shrinkWrap: true,
-                itemCount: math.min(results.length, 8),
-                separatorBuilder: (_, _) => const SizedBox(height: 4),
-                itemBuilder: (context, index) {
-                  final group = results[index];
-                  final item = group.representative;
-                  return ListTile(
-                    onTap: () => onOpen(group),
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: BorderRadius.all(
-                        Radius.circular(AppRadius.md),
-                      ),
+                children: [
+                  for (final (index, result) in results.indexed)
+                    _SearchResultRow(
+                      result: result,
+                      focusNode: index == 0 ? firstResultFocus : null,
+                      onOpen: () => onOpen(result),
                     ),
-                    leading: SizedBox(
-                      width: 42,
-                      height: 54,
-                      child: ClipRRect(
-                        borderRadius: const BorderRadius.all(
-                          Radius.circular(AppRadius.sm),
-                        ),
-                        child: CachedTmdbImage(
-                          url:
-                              item.posterPath == null ||
-                                  item.posterPath!.isEmpty
-                              ? null
-                              : TmdbClient.posterUrl(item.posterPath!),
-                          cacheWidth: 100,
-                          placeholderIconSize: 20,
-                        ),
-                      ),
+                  if (results.any(
+                    (result) =>
+                        result is GameSearchResult &&
+                        result.game.record.metadata?.source ==
+                            GameMetadataSource.rawg,
+                  ))
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: RawgAttribution(),
                     ),
-                    title: Text(group.title),
-                    subtitle: Text(
-                      group.isSeries
-                          ? '${group.episodes.length} 集'
-                          : item.releaseDate ?? '本地影片',
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                  );
-                },
+                ],
               ),
       ),
+    );
+  }
+}
+
+class _SearchResultRow extends StatelessWidget {
+  const _SearchResultRow({
+    required this.result,
+    required this.focusNode,
+    required this.onOpen,
+  });
+
+  final LibrarySearchResult result;
+  final FocusNode? focusNode;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final (title, subtitle, artwork) = switch (result) {
+      GameSearchResult(:final game) => (
+        game.title,
+        '游戏',
+        GameArtwork(game: game, cacheWidth: 100),
+      ),
+      MediaSearchResult(:final group) => (
+        group.title,
+        group.isSeries
+            ? '剧集 · ${group.episodes.length} 集'
+            : [
+                '电影',
+                if (group.representative.releaseDate case final date?) date,
+              ].join(' · '),
+        CachedTmdbImage(
+          url: switch (group.representative.posterPath) {
+            final String path when path.isNotEmpty => TmdbClient.posterUrl(
+              path,
+            ),
+            _ => null,
+          },
+          cacheWidth: 100,
+          placeholderIconSize: 20,
+        ),
+      ),
+    };
+    final tokens = AppTokens.of(context);
+    return ListTile(
+      focusNode: focusNode,
+      focusColor: tokens.accent.withValues(alpha: 0.22),
+      onTap: onOpen,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(AppRadius.md)),
+      ),
+      leading: SizedBox(
+        width: 42,
+        height: 54,
+        child: ClipRRect(
+          borderRadius: const BorderRadius.all(Radius.circular(AppRadius.sm)),
+          child: artwork,
+        ),
+      ),
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_right_rounded),
     );
   }
 }

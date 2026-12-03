@@ -8,6 +8,8 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../../app/settings_controller.dart';
 import '../../core/media/media_item.dart';
 import '../../core/system/platform_services.dart';
+import '../../theme/app_tokens.dart';
+import '../widgets/gamepad_hints.dart';
 import 'player_options_dialog.dart';
 
 class PlayerPage extends StatefulWidget {
@@ -22,6 +24,7 @@ class PlayerPage extends StatefulWidget {
     this.onClose,
     this.onPlaybackStarted,
     this.gamepad = const Stream.empty(),
+    this.gamepadHints,
     required this.playbackUriOf,
     this.subtitlePreference = 'zh-hans',
     this.audioPreference = 'zh',
@@ -44,6 +47,7 @@ class PlayerPage extends StatefulWidget {
   final VoidCallback? onClose;
   final ValueChanged<MediaItem>? onPlaybackStarted;
   final Stream<GamepadButton> gamepad;
+  final GamepadHintActivity? gamepadHints;
 
   /// What the player actually opens for an item — resolved by the item's
   /// media source (local items play by file path; remote sources return
@@ -601,6 +605,47 @@ class _PlayerPageState extends State<PlayerPage> {
       (track, _trackLabel(track.title, track.language, index)),
   ];
 
+  Widget _buildVideoControls(VideoState state) {
+    final controls = MaterialDesktopVideoControls(state);
+    final hints = widget.gamepadHints;
+    if (hints == null) {
+      return controls;
+    }
+
+    return Listener(
+      onPointerDown: (_) => hints.hide(),
+      onPointerHover: (event) {
+        if (event.delta != Offset.zero) {
+          hints.hide();
+        }
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          controls,
+          Positioned(
+            top: AppSpacing.huge,
+            left: AppSpacing.xl,
+            right: AppSpacing.xl,
+            child: Align(
+              alignment: Alignment.topRight,
+              child: GamepadHints(
+                activity: hints,
+                message: [
+                  'A 播放/暂停',
+                  if (_episodes.isNotEmpty) 'Y 选集',
+                  if (_previousEpisode != null || _nextEpisode != null)
+                    'LB/RB 换集',
+                  'B 返回',
+                ].join(' · '),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final playerTheme = ThemeData.dark(useMaterial3: true);
@@ -706,7 +751,7 @@ class _PlayerPageState extends State<PlayerPage> {
           child: Video(
             key: _videoKey,
             controller: _controller,
-            controls: MaterialDesktopVideoControls,
+            controls: _buildVideoControls,
           ),
         ),
       ),

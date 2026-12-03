@@ -2,11 +2,99 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moviehub/app/app_section.dart';
+import 'package:moviehub/app/library_search.dart';
+import 'package:moviehub/core/games/local_game.dart';
+import 'package:moviehub/core/media/media_group.dart';
+import 'package:moviehub/core/media/media_item.dart';
 import 'package:moviehub/theme/app_theme.dart';
 import 'package:moviehub/theme/app_tokens.dart';
+import 'package:moviehub/ui/widgets/gamepad_actions.dart';
 import 'package:moviehub/ui/widgets/immersive_top_nav.dart';
 
 void main() {
+  const installation = GameInstallation(
+    id: 'mario',
+    folder: 'D:/Games/马力欧',
+    name: '马力欧',
+    executables: ['Mario.exe'],
+  );
+  const game = LocalGame(
+    installation,
+    GameRecord(
+      executable: 'Mario.exe',
+      familyAllowed: true,
+      metadata: GameMetadata(id: 1, title: 'Super Mario'),
+    ),
+  );
+  final film = MediaGroup(
+    key: 'film',
+    episodes: [
+      MediaItem.fromJson({
+        'path': 'D:/Movies/马力欧.mp4',
+        'title': '马力欧电影',
+        'extension': 'mp4',
+        'sizeBytes': 120,
+        'modifiedAt': '2026-01-01',
+        'addedAt': '2026-01-01',
+      }),
+    ],
+  );
+
+  test('统一搜索匹配原始游戏目录名，并排除不可游玩的安装', () {
+    final results = searchLibrary(
+      ' 马力欧 ',
+      groups: [film],
+      games: const [
+        LocalGame(installation, GameRecord(executable: 'Mario.exe')),
+        LocalGame(installation, GameRecord(familyAllowed: true)),
+        game,
+      ],
+    );
+    expect(results, hasLength(2));
+    expect(results.whereType<GameSearchResult>().single.game, same(game));
+    expect(results.whereType<MediaSearchResult>().single.group, same(film));
+  });
+
+  testWidgets('手柄提交后聚焦首条结果，按确认键打开游戏结果', (tester) async {
+    LibrarySearchResult? opened;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildDarkTheme(),
+        home: Scaffold(
+          body: ImmersiveTopNav(
+            selected: AppSection.home,
+            onSelected: (_) {},
+            searchResults: [
+              const GameSearchResult(game),
+              MediaSearchResult(film),
+            ],
+            onSearch: (_) {},
+            onOpenResult: (result) => opened = result,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('搜索（Ctrl+K）'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '马力欧');
+    final input = FocusManager.instance.primaryFocus!.context!;
+    Actions.invoke(input, const GamepadSubmitIntent());
+    await tester.pumpAndSettle();
+
+    expect(find.text('马力欧电影'), findsOneWidget);
+    final gameResult = tester.widget<ListTile>(
+      find.widgetWithText(ListTile, 'Super Mario'),
+    );
+    expect(gameResult.focusNode?.hasPrimaryFocus, isTrue);
+    Actions.invoke(
+      FocusManager.instance.primaryFocus!.context!,
+      const ActivateIntent(),
+    );
+    await tester.pumpAndSettle();
+    expect(opened, isA<GameSearchResult>());
+    expect(find.byType(TextField), findsNothing);
+  });
+
   testWidgets('顶部导航只显示传入的栏目', (tester) async {
     AppSection? selected;
     await tester.pumpWidget(

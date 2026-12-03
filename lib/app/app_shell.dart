@@ -14,6 +14,7 @@ import '../theme/app_tokens.dart';
 import '../ui/catalog/media_category.dart';
 import '../ui/detail/media_detail_view.dart';
 import '../ui/detail/series_detail_view.dart';
+import '../ui/games/game_card.dart';
 import '../ui/pages/catalog_page.dart';
 import '../ui/pages/gacha_page.dart';
 import '../ui/pages/games_page.dart';
@@ -22,6 +23,7 @@ import '../ui/pages/home/widgets/lego_nav_bar.dart';
 import '../ui/pages/settings_page.dart';
 import '../ui/player/player_page.dart';
 import '../ui/widgets/gamepad_actions.dart';
+import '../ui/widgets/gamepad_hints.dart';
 import '../ui/widgets/gamepad_keyboard.dart';
 import '../ui/widgets/manual_match_dialog.dart';
 import '../ui/widgets/window_control_buttons.dart';
@@ -30,6 +32,7 @@ import 'gacha_packs_controller.dart';
 import 'game_library_controller.dart';
 import 'library_controller.dart';
 import 'library_scope.dart';
+import 'library_search.dart';
 import 'settings_controller.dart';
 import 'settings_scope.dart';
 
@@ -67,6 +70,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     directionalTraversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
   );
   final _playerGamepad = StreamController<GamepadButton>.broadcast(sync: true);
+  final _gamepadHints = GamepadHintActivity();
   late final StreamSubscription<GamepadButton> _gamepadSubscription;
   FocusNode? _focusBeforeDetail;
   FocusNode? _focusBeforePlayer;
@@ -122,6 +126,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_gamepadSubscription.cancel());
     unawaited(_playerGamepad.close());
+    _gamepadHints.dispose();
     _restorePointerHighlights();
     _detailFocus.dispose();
     _navigationFocus.dispose();
@@ -162,6 +167,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     focusManager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
 
     if (_settings.showBreakOverlay) {
+      _gamepadHints.hide();
       if (button == GamepadButton.a || button == GamepadButton.b) {
         _settings.dismissBreakOverlay();
       }
@@ -186,6 +192,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       return;
     }
 
+    _gamepadHints.show();
     if (_playerItem != null) {
       if (button == GamepadButton.b && navigator.canPop()) {
         unawaited(navigator.maybePop());
@@ -425,6 +432,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
   void _onGameStateChanged() {
     final playing = _games.playing;
+    if (playing) {
+      _gamepadHints.hide();
+    }
     if (_hadGameSession && !playing) {
       _focusContent(preferred: _focusBeforeGame);
       _focusBeforeGame = null;
@@ -469,24 +479,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
-  List<MediaGroup> get _searchResults {
-    final query = _searchQuery.trim().toLowerCase();
-    if (query.isEmpty) {
-      return const [];
+  void _openSearchResult(LibrarySearchResult result) {
+    switch (result) {
+      case MediaSearchResult(:final group):
+        _openEntry(group);
+      case GameSearchResult(:final game):
+        unawaited(_openGameDetails(game));
     }
-    return _library.groups
-        .where((group) {
-          if (group.title.toLowerCase().contains(query)) {
-            return true;
-          }
-          return group.episodes.any((item) {
-            return item.title.toLowerCase().contains(query) ||
-                (item.tmdbTitle?.toLowerCase().contains(query) ?? false) ||
-                (item.seriesTitle?.toLowerCase().contains(query) ?? false) ||
-                item.path.toLowerCase().contains(query);
-          });
-        })
-        .toList(growable: false);
   }
 
   void _openEntry(MediaGroup group) {
@@ -712,7 +711,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                       wallpaperPath.isNotEmpty &&
                       File(wallpaperPath).existsSync();
                   return Listener(
-                    onPointerDown: (_) => _restorePointerHighlights(),
+                    onPointerDown: (_) {
+                      _gamepadHints.hide();
+                      _restorePointerHighlights();
+                    },
+                    onPointerHover: (event) {
+                      if (event.delta != Offset.zero) {
+                        _gamepadHints.hide();
+                      }
+                    },
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -745,11 +752,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                               onSelected: (section) {
                                 unawaited(_requestSection(section));
                               },
-                              searchResults: _searchResults,
+                              searchResults: _searchQuery.isEmpty
+                                  ? const []
+                                  : searchLibrary(
+                                      _searchQuery,
+                                      groups: _library.groups,
+                                      games: _games.games,
+                                    ),
                               onSearch: (query) {
                                 setState(() => _searchQuery = query);
                               },
-                              onOpenResult: _openEntry,
+                              onOpenResult: _openSearchResult,
                             ),
                           ),
                         ),
@@ -759,6 +772,50 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                             right: AppSpacing.sm,
                             height: 58,
                             child: WindowControlButtons(),
+                          ),
+                        if (_playerItem == null &&
+                            !_games.playing &&
+                            !_settings.showBreakOverlay)
+                          Positioned(
+                            left: AppSpacing.xl,
+                            right: AppSpacing.xl,
+                            bottom: AppSpacing.lg,
+                            child: Align(
+                              alignment: Alignment.bottomRight,
+                              child: ListenableBuilder(
+                                listenable: FocusManager.instance,
+                                builder: (context, _) {
+                                  final focus = FocusManager
+                                      .instance
+                                      .primaryFocus
+                                      ?.context;
+                                  final isGameCard =
+                                      focus
+                                          ?.findAncestorWidgetOfExactType<
+                                            GameCard
+                                          >() !=
+                                      null;
+                                  final isMediaCard =
+                                      focus != null &&
+                                      Actions.maybeFind<GamepadPrimaryIntent>(
+                                            focus,
+                                          ) !=
+                                          null &&
+                                      Actions.maybeFind<GamepadDetailsIntent>(
+                                            focus,
+                                          ) !=
+                                          null;
+                                  return GamepadHints(
+                                    activity: _gamepadHints,
+                                    message: isGameCard
+                                        ? 'A 开始游戏 · X 详情 · LB/RB 切换栏目'
+                                        : isMediaCard
+                                        ? 'A 播放 · X 详情 · LB/RB 切换栏目'
+                                        : 'A 确认 · B 返回 · LB/RB 切换栏目',
+                                  );
+                                },
+                              ),
+                            ),
                           ),
                         if (_playerItem case final MediaItem item)
                           _PlayerOverlay(
@@ -776,6 +833,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                               audioPreference: _settings.audioPreference,
                               settings: _settings,
                               gamepad: _playerGamepad.stream,
+                              gamepadHints: _gamepadHints,
                               onClose: _closePlayer,
                               onProgressChanged: _library.savePlaybackProgress,
                               onPlaybackStarted: (item) => unawaited(

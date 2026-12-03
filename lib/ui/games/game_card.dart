@@ -10,10 +10,16 @@ import '../widgets/gamepad_actions.dart';
 import '../widgets/poster_placeholder.dart';
 
 class GameArtwork extends StatelessWidget {
-  const GameArtwork({super.key, required this.game, this.backdrop = false});
+  const GameArtwork({
+    super.key,
+    required this.game,
+    this.backdrop = false,
+    this.cacheWidth,
+  });
 
   final LocalGame game;
   final bool backdrop;
+  final int? cacheWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +28,7 @@ class GameArtwork extends StatelessWidget {
         : game.installation.cover;
     final metadata = game.record.metadata;
     final url = backdrop ? metadata?.backdropUrl : metadata?.coverUrl;
+    final decodeWidth = cacheWidth ?? (backdrop ? 1280 : 360);
     final placeholder = backdrop
         ? const BackdropPlaceholder()
         : ColoredBox(
@@ -29,7 +36,7 @@ class GameArtwork extends StatelessWidget {
             child: Center(
               child: Icon(
                 Icons.sports_esports_outlined,
-                size: 56,
+                size: cacheWidth == null ? 56 : 24,
                 color: AppTokens.of(context).accent,
               ),
             ),
@@ -38,14 +45,14 @@ class GameArtwork extends StatelessWidget {
       return Image.file(
         File(local),
         fit: BoxFit.cover,
-        cacheWidth: backdrop ? 1280 : 360,
+        cacheWidth: decodeWidth,
         errorBuilder: (_, _, _) => placeholder,
       );
     }
     return CachedTmdbImage(
       url: url,
       fit: BoxFit.cover,
-      cacheWidth: backdrop ? 1280 : 360,
+      cacheWidth: decodeWidth,
       placeholder: placeholder,
       retainPreviousImage: backdrop,
     );

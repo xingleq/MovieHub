@@ -196,6 +196,50 @@ class GameLibraryController extends ChangeNotifier {
   void applyMetadata(LocalGame game, GameMetadata metadata) =>
       _change('保存游戏资料', () => _store.setMetadata(game.id, metadata));
 
+  Future<bool> saveLocalMetadata(
+    LocalGame game, {
+    required String title,
+    String description = '',
+    String platforms = '',
+    int? year,
+    String? coverSourcePath,
+    String? backdropSourcePath,
+    bool removeCover = false,
+    bool removeBackdrop = false,
+  }) async {
+    if (playing || _disposed) {
+      return false;
+    }
+    try {
+      final updated = await _scanner.saveLocalMetadata(
+        installation: game.installation,
+        title: title,
+        description: description,
+        platforms: platforms,
+        year: year,
+        coverSourcePath: coverSourcePath,
+        backdropSourcePath: backdropSourcePath,
+        removeCover: removeCover,
+        removeBackdrop: removeBackdrop,
+      );
+      if (_disposed) {
+        return false;
+      }
+      _installations = [
+        for (final item in _installations)
+          item.id == updated.id ? updated : item,
+      ];
+      _refreshGames();
+      _error = null;
+      notifyListeners();
+      return true;
+    } catch (error) {
+      _error = '保存游戏本地资料失败：${_describe(error)}';
+      notifyListeners();
+      return false;
+    }
+  }
+
   void _change(String label, VoidCallback save) {
     try {
       save();

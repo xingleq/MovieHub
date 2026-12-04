@@ -230,6 +230,16 @@ bool FlutterWindow::OnCreate() {
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "moviehub/gamepad",
           &flutter::StandardMethodCodec::GetInstance());
+  gamepad_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() == "isConnected") {
+          result->Success(flutter::EncodableValue(gamepad_.CheckConnected()));
+          return;
+        }
+        result->NotImplemented();
+      });
   SetTimer(GetHandle(), kGamepadTimer, 25, nullptr);
 
   games_channel_ =
@@ -338,9 +348,22 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
   if (message == WM_TIMER && wparam == kGamepadTimer && gamepad_channel_) {
-    gamepad_.Poll(GetForegroundWindow() == hwnd, [this](const char* button) {
-      gamepad_channel_->InvokeMethod(button, nullptr);
-    });
+    const HWND foreground = GetForegroundWindow();
+    const bool is_foreground =
+        foreground == hwnd ||
+        (foreground != nullptr &&
+         (IsChild(hwnd, foreground) ||
+          GetAncestor(foreground, GA_ROOTOWNER) == hwnd));
+    gamepad_.Poll(
+        is_foreground,
+        [this](const char* button) {
+          gamepad_channel_->InvokeMethod(button, nullptr);
+        },
+        [this](bool connected) {
+          gamepad_channel_->InvokeMethod(
+              "connectionChanged",
+              std::make_unique<flutter::EncodableValue>(connected));
+        });
     return 0;
   }
   if (message == WM_TIMER && wparam == kGameTimer && games_channel_) {

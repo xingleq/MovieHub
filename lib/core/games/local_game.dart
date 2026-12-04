@@ -6,6 +6,7 @@ class GameInstallation {
     required this.executables,
     this.cover,
     this.backdrop,
+    this.metadata,
   });
 
   final String id;
@@ -14,13 +15,16 @@ class GameInstallation {
   final List<String> executables;
   final String? cover;
   final String? backdrop;
+  final GameMetadata? metadata;
 }
 
-/// Older sources identify saved metadata only. New matches use RAWG.
+/// Older sources identify saved metadata only. New matches use RAWG or local
+/// `game.json` files inside each game folder.
 enum GameMetadataSource {
   igdb('IGDB'),
   theGamesDb('TheGamesDB'),
-  rawg('RAWG');
+  rawg('RAWG'),
+  local('本地资料');
 
   const GameMetadataSource(this.label);
 
@@ -97,7 +101,19 @@ class LocalGame {
   final GameRecord record;
 
   String get id => installation.id;
-  String get title => record.metadata?.title ?? installation.name;
+  GameMetadata? get metadata => installation.metadata ?? record.metadata;
+  String get title {
+    final localTitle = installation.metadata?.title.trim();
+    if (localTitle != null && localTitle.isNotEmpty) {
+      return localTitle;
+    }
+    final remoteTitle = record.metadata?.title.trim();
+    if (remoteTitle != null && remoteTitle.isNotEmpty) {
+      return remoteTitle;
+    }
+    return installation.name;
+  }
+
   bool get canLaunch => installation.executables.contains(record.executable);
   bool get visibleToFamily => canLaunch && record.familyAllowed;
 }

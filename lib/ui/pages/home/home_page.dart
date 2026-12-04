@@ -153,7 +153,7 @@ class _HomePageState extends State<HomePage> {
                   children: [
                     if (candidates.any(
                       (entry) =>
-                          entry.game?.record.metadata?.source ==
+                          entry.game?.metadata?.source ==
                           GameMetadataSource.rawg,
                     ))
                       Padding(
@@ -246,7 +246,7 @@ class _HomePageState extends State<HomePage> {
     }
     final game = entry.game!;
     final tokens = AppTokens.of(context);
-    final metadata = game.record.metadata;
+    final metadata = game.metadata;
     final tags = <String>[
       '游戏',
       if (metadata?.year case final int year) '$year',

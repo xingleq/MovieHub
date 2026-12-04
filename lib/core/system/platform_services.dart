@@ -115,6 +115,8 @@ enum GamepadButton {
 
 abstract interface class GamepadInput {
   Stream<GamepadButton> get presses;
+  Stream<bool> get connections;
+  Future<bool> isConnected();
 }
 
 typedef FileLocation = ({String label, String path});
@@ -274,6 +276,12 @@ class NoopGamepadInput implements GamepadInput {
 
   @override
   Stream<GamepadButton> get presses => const Stream.empty();
+
+  @override
+  Stream<bool> get connections => const Stream.empty();
+
+  @override
+  Future<bool> isConnected() async => false;
 }
 
 class NoopCursorService implements CursorService {

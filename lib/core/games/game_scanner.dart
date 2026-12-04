@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -14,6 +15,9 @@ class GameListing {
 
 class GameScanner {
   const GameScanner();
+
+  static const localMetadataFileName = 'game.json';
+  static const imageExtensions = {'.jpg', '.jpeg', '.png', '.webp'};
 
   Future<GameListing> scan(String root) => Isolate.run(() => scanSync(root));
 
@@ -47,6 +51,7 @@ class GameScanner {
   static GameInstallation? _scanFolder(Directory folder) {
     final executables = <String>[];
     final art = <String, String>{};
+    File? metadataFile;
     final directories = [folder];
     while (directories.isNotEmpty) {
       final directory = directories.removeLast();
@@ -57,10 +62,14 @@ class GameScanner {
           final extension = p.extension(entity.path).toLowerCase();
           if (extension == '.exe') {
             executables.add(p.relative(entity.path, from: folder.path));
-          } else if (directory == folder &&
-              const {'.jpg', '.jpeg', '.png', '.webp'}.contains(extension)) {
-            art[p.basenameWithoutExtension(entity.path).toLowerCase()] =
-                entity.path;
+          } else if (directory == folder) {
+            final baseName = p.basename(entity.path).toLowerCase();
+            if (baseName == localMetadataFileName) {
+              metadataFile = entity;
+            } else if (imageExtensions.contains(extension)) {
+              art[p.basenameWithoutExtension(entity.path).toLowerCase()] =
+                  entity.path;
+            }
           }
         }
       }
@@ -82,7 +91,162 @@ class GameScanner {
       executables: List.unmodifiable(executables),
       cover: art['cover'] ?? art['poster'],
       backdrop: art['background'] ?? art['backdrop'],
+      metadata: metadataFile == null ? null : _readLocalMetadata(metadataFile, name),
     );
+  }
+
+  static GameMetadata? _readLocalMetadata(File file, String fallbackTitle) {
+    try {
+      final decoded = jsonDecode(file.readAsStringSync());
+      if (decoded is! Map) {
+        return null;
+      }
+      final rawTitle = decoded['title'];
+      final title = rawTitle is String && rawTitle.trim().isNotEmpty
+          ? rawTitle.trim()
+          : fallbackTitle;
+      final rawDescription = decoded['description'];
+      final description = rawDescription is String ? rawDescription.trim() : '';
+      final rawPlatforms = decoded['platforms'];
+      final platforms = switch (rawPlatforms) {
+        final String value => value.trim(),
+        final List values => values
+            .whereType<String>()
+            .map((value) => value.trim())
+            .where((value) => value.isNotEmpty)
+            .join(' / '),
+        _ => '',
+      };
+      final rawYear = decoded['year'];
+      final year = switch (rawYear) {
+        final int value when value > 0 => value,
+        final String value => int.tryParse(value.trim()),
+        _ => null,
+      };
+      return GameMetadata(
+        id: 0,
+        title: title,
+        source: GameMetadataSource.local,
+        description: description,
+        platforms: platforms,
+        year: year != null && year > 0 ? year : null,
+      );
+    } on FileSystemException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Writes `game.json` and optional `cover.*` / `background.*` directly into
+  /// the game's root folder, then returns the refreshed [GameInstallation].
+  Future<GameInstallation> saveLocalMetadata({
+    required GameInstallation installation,
+    required String title,
+    String description = '',
+    String platforms = '',
+    int? year,
+    String? coverSourcePath,
+    String? backdropSourcePath,
+    bool removeCover = false,
+    bool removeBackdrop = false,
+  }) async {
+    final folder = Directory(installation.folder);
+    if (!await folder.exists()) {
+      throw const FormatException('游戏目录不存在。');
+    }
+
+    if (removeCover) {
+      await _deleteRootImages(folder, const {'cover', 'poster'});
+    } else if (coverSourcePath != null && coverSourcePath.trim().isNotEmpty) {
+      await _installRootImage(
+        folder: folder,
+        sourcePath: coverSourcePath.trim(),
+        targetBaseName: 'cover',
+        replaceNames: const {'cover', 'poster'},
+      );
+    }
+
+    if (removeBackdrop) {
+      await _deleteRootImages(folder, const {'background', 'backdrop'});
+    } else if (backdropSourcePath != null &&
+        backdropSourcePath.trim().isNotEmpty) {
+      await _installRootImage(
+        folder: folder,
+        sourcePath: backdropSourcePath.trim(),
+        targetBaseName: 'background',
+        replaceNames: const {'background', 'backdrop'},
+      );
+    }
+
+    final cleanTitle = title.trim();
+    final cleanDescription = description.trim();
+    final cleanPlatforms = platforms.trim();
+    final payload = <String, Object?>{
+      'title': cleanTitle.isEmpty ? installation.name : cleanTitle,
+      if (year != null && year > 0) 'year': year,
+      if (cleanPlatforms.isNotEmpty) 'platforms': cleanPlatforms,
+      if (cleanDescription.isNotEmpty) 'description': cleanDescription,
+    };
+    final jsonFile = File(p.join(folder.path, localMetadataFileName));
+    await jsonFile.writeAsString(
+      '${const JsonEncoder.withIndent('  ').convert(payload)}\n',
+    );
+
+    return _scanFolder(folder) ?? installation;
+  }
+
+  static Future<void> _installRootImage({
+    required Directory folder,
+    required String sourcePath,
+    required String targetBaseName,
+    required Set<String> replaceNames,
+  }) async {
+    final source = File(sourcePath);
+    if (!await source.exists()) {
+      throw const FormatException('所选图片文件不存在。');
+    }
+    final extension = p.extension(sourcePath).toLowerCase();
+    if (!imageExtensions.contains(extension)) {
+      throw const FormatException('仅支持 JPG、PNG、WEBP 格式的图片。');
+    }
+    final destinationPath = p.join(folder.path, '$targetBaseName$extension');
+    final sameFile =
+        p.normalize(source.absolute.path).toLowerCase() ==
+        p.normalize(File(destinationPath).absolute.path).toLowerCase();
+    await _deleteRootImages(
+      folder,
+      replaceNames,
+      exceptPath: sameFile ? destinationPath : null,
+    );
+    if (!sameFile) {
+      await source.copy(destinationPath);
+    }
+  }
+
+  static Future<void> _deleteRootImages(
+    Directory folder,
+    Set<String> names, {
+    String? exceptPath,
+  }) async {
+    final normalizedExcept = exceptPath == null
+        ? null
+        : p.normalize(File(exceptPath).absolute.path).toLowerCase();
+    await for (final entity in folder.list(followLinks: false)) {
+      if (entity is! File) {
+        continue;
+      }
+      final ext = p.extension(entity.path).toLowerCase();
+      final base = p.basenameWithoutExtension(entity.path).toLowerCase();
+      if (!imageExtensions.contains(ext) || !names.contains(base)) {
+        continue;
+      }
+      if (normalizedExcept != null &&
+          p.normalize(entity.absolute.path).toLowerCase() == normalizedExcept) {
+        continue;
+      }
+      await entity.delete();
+    }
   }
 
   Future<String> checkedExecutable(LocalGame game, String root) async {

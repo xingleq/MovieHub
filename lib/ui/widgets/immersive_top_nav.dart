@@ -691,8 +691,7 @@ class _SearchResults extends StatelessWidget {
                   if (results.any(
                     (result) =>
                         result is GameSearchResult &&
-                        result.game.record.metadata?.source ==
-                            GameMetadataSource.rawg,
+                        result.game.metadata?.source == GameMetadataSource.rawg,
                   ))
                     const Align(
                       alignment: Alignment.centerLeft,

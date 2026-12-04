@@ -72,6 +72,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   final _playerGamepad = StreamController<GamepadButton>.broadcast(sync: true);
   final _gamepadHints = GamepadHintActivity();
   late final StreamSubscription<GamepadButton> _gamepadSubscription;
+  late final StreamSubscription<bool> _gamepadConnectionSubscription;
   FocusNode? _focusBeforeDetail;
   FocusNode? _focusBeforePlayer;
   FocusNode? _focusBeforeGame;
@@ -97,6 +98,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     _gamepadSubscription = PlatformServices.instance.gamepad.presses.listen(
       _handleGamepad,
     );
+    _gamepadConnectionSubscription = PlatformServices
+        .instance
+        .gamepad
+        .connections
+        .listen(_handleGamepadConnection);
+    unawaited(_syncInitialGamepadConnection());
     unawaited(_gachaPacks.load());
     unawaited(PlatformServices.instance.cursor.setPixelStyleEnabled(true));
     unawaited(_loadControllers());
@@ -121,10 +128,27 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _syncInitialGamepadConnection() async {
+    final connected = await PlatformServices.instance.gamepad.isConnected();
+    if (mounted) {
+      _handleGamepadConnection(connected);
+    }
+  }
+
+  void _handleGamepadConnection(bool connected) {
+    final allowImmediateShow =
+        _playerItem == null && !_games.playing && !_settings.showBreakOverlay;
+    _gamepadHints.setConnected(
+      connected,
+      showWhenConnected: allowImmediateShow,
+    );
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_gamepadSubscription.cancel());
+    unawaited(_gamepadConnectionSubscription.cancel());
     unawaited(_playerGamepad.close());
     _gamepadHints.dispose();
     _restorePointerHighlights();
@@ -192,8 +216,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       return;
     }
 
-    _gamepadHints.show();
     if (_playerItem != null) {
+      _gamepadHints.show(temporary: true);
       if (button == GamepadButton.b && navigator.canPop()) {
         unawaited(navigator.maybePop());
       } else if (button == GamepadButton.b) {
@@ -203,6 +227,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       }
       return;
     }
+
+    _gamepadHints.show();
 
     switch (button) {
       case GamepadButton.leftBumper:
@@ -227,7 +253,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       case GamepadButton.x:
       case GamepadButton.y:
         if (focus == null || focus is FocusScopeNode) {
-          _focusContent();
+          final scope = _hasDetail
+              ? _detailFocus
+              : _sectionFocus[_selectedSection]!;
+          final target =
+              _firstFocusableIn(scope) ?? _firstFocusableIn(_navigationFocus);
+          if (target != null) {
+            target.requestFocus();
+          } else {
+            _focusContent();
+          }
         } else {
           _navigateFocusedWidget(button, focus);
         }
@@ -348,6 +383,27 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     }
   }
 
+  FocusNode? _firstFocusableIn(FocusScopeNode scope) {
+    final current = scope.focusedChild;
+    if (current != null &&
+        current is! FocusScopeNode &&
+        current.canRequestFocus) {
+      return current;
+    }
+    if (current is FocusScopeNode) {
+      final nested = _firstFocusableIn(current);
+      if (nested != null) {
+        return nested;
+      }
+    }
+    for (final node in scope.traversalDescendants) {
+      if (node is! FocusScopeNode && node.canRequestFocus) {
+        return node;
+      }
+    }
+    return null;
+  }
+
   void _focusContent({FocusNode? preferred}) {
     if (_previousHighlightStrategy == null) {
       return;
@@ -364,9 +420,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           ? _detailFocus
           : _sectionFocus[_selectedSection]!;
       final target =
-          scope.focusedChild ??
-          scope.traversalDescendants.firstOrNull ??
-          _navigationFocus.traversalDescendants.firstOrNull;
+          _firstFocusableIn(scope) ?? _firstFocusableIn(_navigationFocus);
       target?.requestFocus();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
@@ -436,6 +490,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _gamepadHints.hide();
     }
     if (_hadGameSession && !playing) {
+      if (_gamepadHints.connected && !_settings.showBreakOverlay) {
+        _gamepadHints.show();
+      }
       _focusContent(preferred: _focusBeforeGame);
       _focusBeforeGame = null;
     }
@@ -563,6 +620,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         : null;
 
     _focusBeforePlayer = FocusManager.instance.primaryFocus;
+    _gamepadHints.hide();
     setState(() {
       _playerItem = item;
       _playerStartAt = startAt;
@@ -577,6 +635,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       _playerStartAt = null;
       _playerToken++;
     });
+    if (_gamepadHints.connected && !_settings.showBreakOverlay) {
+      _gamepadHints.show();
+    }
     _focusContent(preferred: _focusBeforePlayer);
     _focusBeforePlayer = null;
     unawaited(PlatformServices.instance.cursor.setPixelStyleEnabled(true));

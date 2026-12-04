@@ -147,10 +147,9 @@ class _GamesPageState extends State<GamesPage> {
                     ),
                   if (items.any(
                         (game) =>
-                            game.record.metadata?.source ==
-                            GameMetadataSource.rawg,
+                            game.metadata?.source == GameMetadataSource.rawg,
                       ) ||
-                      controller.activeGame?.record.metadata?.source ==
+                      controller.activeGame?.metadata?.source ==
                           GameMetadataSource.rawg)
                     const RawgAttribution(),
                 ],
@@ -215,7 +214,7 @@ class _FeaturedGame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    final metadata = game.record.metadata;
+    final metadata = game.metadata;
     final tags = [
       if (metadata?.year case final int year) '$year',
       if (metadata case GameMetadata(:final platforms)
@@ -350,7 +349,7 @@ class GameDetailsDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
-    final metadata = game.record.metadata;
+    final metadata = game.metadata;
     final tags = [
       if (metadata?.year case final int year) '$year',
       if (metadata case GameMetadata(

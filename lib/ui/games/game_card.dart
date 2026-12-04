@@ -26,7 +26,7 @@ class GameArtwork extends StatelessWidget {
     final local = backdrop
         ? game.installation.backdrop
         : game.installation.cover;
-    final metadata = game.record.metadata;
+    final metadata = game.metadata;
     final url = backdrop ? metadata?.backdropUrl : metadata?.coverUrl;
     final decodeWidth = cacheWidth ?? (backdrop ? 1280 : 360);
     final placeholder = backdrop

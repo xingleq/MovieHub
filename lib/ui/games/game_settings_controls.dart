@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 
 import '../../app/game_library_controller.dart';
+import '../../core/games/game_scanner.dart';
 import '../../core/games/local_game.dart';
 import '../../theme/app_tokens.dart';
 import '../widgets/jelly_button.dart';
@@ -397,7 +400,7 @@ class GameSetupList extends StatelessWidget {
             ),
           if (games.games.isEmpty) const Text('目录中还没有找到包含 EXE 的游戏文件夹。'),
           if (games.games.any(
-            (game) => game.record.metadata?.source == GameMetadataSource.rawg,
+            (game) => game.metadata?.source == GameMetadataSource.rawg,
           ))
             const RawgAttribution(),
         ],
@@ -441,6 +444,14 @@ class GameSetupList extends StatelessWidget {
                             : null,
                       ),
                       SettingsActionRow(
+                        title: '编辑本地资料',
+                        detail: _localMetadataSummary(game),
+                        icon: Icons.edit_note_rounded,
+                        onPressed: games.playing
+                            ? null
+                            : () => _editLocalMetadata(context, game),
+                      ),
+                      SettingsActionRow(
                         title: '匹配 RAWG 资料',
                         detail: games.preferences.rawgApiKey.isEmpty
                             ? '请先在「设置 → 资料匹配」配置 RAWG'
@@ -452,8 +463,7 @@ class GameSetupList extends StatelessWidget {
                             ? null
                             : () => _match(context, game),
                       ),
-                      if (game.record.metadata?.source ==
-                          GameMetadataSource.rawg)
+                      if (game.metadata?.source == GameMetadataSource.rawg)
                         const RawgAttribution(),
                       if (games.error case final String error)
                         MessageBanner(
@@ -474,6 +484,23 @@ class GameSetupList extends StatelessWidget {
       },
     ),
   );
+
+  static String _localMetadataSummary(LocalGame game) {
+    final parts = <String>[
+      if (game.installation.metadata != null) '已保存 game.json',
+      if (game.installation.cover != null) '已有封面',
+      if (game.installation.backdrop != null) '已有背景',
+    ];
+    return parts.isEmpty
+        ? '自定义中文名称、简介、封面与背景（保存到游戏目录）'
+        : parts.join(' · ');
+  }
+
+  Future<void> _editLocalMetadata(BuildContext context, LocalGame game) =>
+      showDialog<void>(
+        context: context,
+        builder: (_) => _LocalGameMetadataDialog(games: games, game: game),
+      );
   Future<void> _chooseExecutable(BuildContext context, LocalGame game) async {
     final selected = await showDialog<String>(
       context: context,
@@ -629,4 +656,349 @@ class _GameMatchDialogState extends State<_GameMatchDialog> {
         JellyButton(icon: Icons.search, label: '搜索', onPressed: _search),
     ],
   );
+}
+
+class _LocalGameMetadataDialog extends StatefulWidget {
+  const _LocalGameMetadataDialog({required this.games, required this.game});
+
+  final GameLibraryController games;
+  final LocalGame game;
+
+  @override
+  State<_LocalGameMetadataDialog> createState() =>
+      _LocalGameMetadataDialogState();
+}
+
+class _LocalGameMetadataDialogState extends State<_LocalGameMetadataDialog> {
+  late final _title = TextEditingController(text: widget.game.title);
+  late final _year = TextEditingController(
+    text: widget.game.metadata?.year?.toString() ?? '',
+  );
+  late final _platforms = TextEditingController(
+    text: widget.game.metadata?.platforms ?? '',
+  );
+  late final _description = TextEditingController(
+    text: widget.game.metadata?.description ?? '',
+  );
+  String? _coverPath;
+  String? _backdropPath;
+  var _removeCover = false;
+  var _removeBackdrop = false;
+  var _saving = false;
+  String? _error;
+
+  String? get _effectiveCover =>
+      _removeCover ? null : (_coverPath ?? widget.game.installation.cover);
+
+  String? get _effectiveBackdrop => _removeBackdrop
+      ? null
+      : (_backdropPath ?? widget.game.installation.backdrop);
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _year.dispose();
+    _platforms.dispose();
+    _description.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickImage({required bool backdrop}) async {
+    final initialPath = backdrop ? _effectiveBackdrop : _effectiveCover;
+    final picked = await pickLocalPath(
+      context,
+      title: backdrop ? '选择游戏横版背景图' : '选择游戏竖版封面图',
+      initialPath: initialPath ?? widget.game.installation.folder,
+      extensions: GameScanner.imageExtensions,
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    setState(() {
+      if (backdrop) {
+        _backdropPath = picked;
+        _removeBackdrop = false;
+      } else {
+        _coverPath = picked;
+        _removeCover = false;
+      }
+      _error = null;
+    });
+  }
+
+  Future<void> _save() async {
+    if (_saving) {
+      return;
+    }
+    final yearText = _year.text.trim();
+    int? parsedYear;
+    if (yearText.isNotEmpty) {
+      parsedYear = int.tryParse(yearText);
+      if (parsedYear == null || parsedYear < 1970 || parsedYear > 2100) {
+        setState(() => _error = '发行年份请输入 1970 到 2100 之间的数字。');
+        return;
+      }
+    }
+
+    final oldCover = widget.game.installation.cover;
+    final oldBackdrop = widget.game.installation.backdrop;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final ok = await widget.games.saveLocalMetadata(
+      widget.game,
+      title: _title.text,
+      year: parsedYear,
+      platforms: _platforms.text,
+      description: _description.text,
+      coverSourcePath: _coverPath,
+      backdropSourcePath: _backdropPath,
+      removeCover: _removeCover,
+      removeBackdrop: _removeBackdrop,
+    );
+    if (!mounted) {
+      return;
+    }
+    if (!ok) {
+      setState(() {
+        _saving = false;
+        _error = widget.games.error ?? '保存失败，请检查游戏目录写入权限。';
+      });
+      return;
+    }
+
+    final refreshed = widget.games.games
+        .where((item) => item.id == widget.game.id)
+        .firstOrNull;
+    for (final path in [
+      oldCover,
+      oldBackdrop,
+      refreshed?.installation.cover,
+      refreshed?.installation.backdrop,
+    ]) {
+      if (path != null && path.isNotEmpty) {
+        unawaited(FileImage(File(path)).evict());
+      }
+    }
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return AlertDialog(
+      title: const Text('编辑游戏本地资料'),
+      scrollable: true,
+      content: SizedBox(
+        width: 560,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '保存到游戏目录根目录的 game.json、cover.* 和 background.*，显示优先级高于 RAWG。',
+              style: TextStyle(color: tokens.textSecondary, fontSize: 13),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _title,
+              autofocus: true,
+              enabled: !_saving,
+              decoration: const InputDecoration(
+                labelText: '游戏名称（中文/自定义）',
+                prefixIcon: Icon(Icons.title_rounded),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                SizedBox(
+                  width: 150,
+                  child: TextField(
+                    controller: _year,
+                    enabled: !_saving,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: '发行年份',
+                      hintText: '如 2024',
+                      prefixIcon: Icon(Icons.calendar_today_outlined, size: 18),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: TextField(
+                    controller: _platforms,
+                    enabled: !_saving,
+                    decoration: const InputDecoration(
+                      labelText: '平台 / 标签',
+                      hintText: '如 PC · 动作冒险',
+                      prefixIcon: Icon(Icons.label_outline_rounded, size: 20),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _description,
+              enabled: !_saving,
+              minLines: 3,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                labelText: '游戏简介',
+                alignLabelWithHint: true,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            _ImageFieldRow(
+              label: '竖版封面（cover，建议 2:3）',
+              path: _effectiveCover,
+              aspectRatio: 2 / 3,
+              enabled: !_saving,
+              onPick: () => unawaited(_pickImage(backdrop: false)),
+              onClear: _effectiveCover == null
+                  ? null
+                  : () => setState(() {
+                      _coverPath = null;
+                      _removeCover = true;
+                    }),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _ImageFieldRow(
+              label: '横版背景（background，建议 16:9）',
+              path: _effectiveBackdrop,
+              aspectRatio: 16 / 9,
+              enabled: !_saving,
+              onPick: () => unawaited(_pickImage(backdrop: true)),
+              onClear: _effectiveBackdrop == null
+                  ? null
+                  : () => setState(() {
+                      _backdropPath = null;
+                      _removeBackdrop = true;
+                    }),
+            ),
+            if (_error case final String error) ...[
+              const SizedBox(height: AppSpacing.md),
+              MessageBanner(icon: Icons.error_outline, message: error),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : () => unawaited(_save()),
+          child: Text(_saving ? '保存中…' : '保存'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ImageFieldRow extends StatelessWidget {
+  const _ImageFieldRow({
+    required this.label,
+    required this.path,
+    required this.aspectRatio,
+    required this.enabled,
+    required this.onPick,
+    required this.onClear,
+  });
+
+  final String label;
+  final String? path;
+  final double aspectRatio;
+  final bool enabled;
+  final VoidCallback onPick;
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    final previewHeight = 56.0;
+    final previewWidth = (previewHeight * aspectRatio).clamp(38.0, 100.0);
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.sm + 2),
+      decoration: BoxDecoration(
+        color: tokens.surfaceVariant.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: tokens.cardBorder),
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: SizedBox(
+              width: previewWidth,
+              height: previewHeight,
+              child: path == null
+                  ? ColoredBox(
+                      color: tokens.surface,
+                      child: Icon(
+                        Icons.image_outlined,
+                        color: tokens.textSecondary,
+                      ),
+                    )
+                  : Image.file(
+                      File(path!),
+                      fit: BoxFit.cover,
+                      cacheWidth: 200,
+                      errorBuilder: (_, _, _) => ColoredBox(
+                        color: tokens.surface,
+                        child: Icon(
+                          Icons.broken_image_outlined,
+                          color: tokens.textSecondary,
+                        ),
+                      ),
+                    ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: tokens.textPrimary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  path == null ? '未设置' : p.basename(path!),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: tokens.textSecondary, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          if (onClear != null)
+            TextButton(
+              onPressed: enabled ? onClear : null,
+              child: const Text('清除'),
+            ),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 38),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.xs,
+              ),
+            ),
+            onPressed: enabled ? onPick : null,
+            child: const Text('选择图片'),
+          ),
+        ],
+      ),
+    );
+  }
 }

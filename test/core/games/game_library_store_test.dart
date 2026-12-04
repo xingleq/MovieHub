@@ -133,4 +133,52 @@ void main() {
     expect(expired.restUntil, now.add(const Duration(minutes: 41)));
     expect(expired.lease, isNull);
   });
+
+  test('扫描并保存游戏目录根目录的 game.json、cover 与 background，且优先于 RAWG', () async {
+    final root = Directory(p.join(directory.path, 'games'));
+    final gameFolder = Directory(p.join(root.path, 'MarioOdyssey'));
+    await File(p.join(gameFolder.path, 'Mario.exe')).create(recursive: true);
+    final externalCover = File(p.join(directory.path, 'art_cover.png'));
+    final externalBg = File(p.join(directory.path, 'art_bg.webp'));
+    await externalCover.writeAsBytes([1, 2, 3]);
+    await externalBg.writeAsBytes([4, 5, 6]);
+
+    const scanner = GameScanner();
+    final initial = (await scanner.scan(root.path)).games.single;
+    final updated = await scanner.saveLocalMetadata(
+      installation: initial,
+      title: '超级马力欧 奥德赛',
+      year: 2017,
+      platforms: 'Nintendo Switch',
+      description: '3D 箱庭动作冒险游戏。',
+      coverSourcePath: externalCover.path,
+      backdropSourcePath: externalBg.path,
+    );
+
+    expect(updated.cover, endsWith('cover.png'));
+    expect(updated.backdrop, endsWith('background.webp'));
+    expect(updated.metadata?.source, GameMetadataSource.local);
+    expect(updated.metadata?.title, '超级马力欧 奥德赛');
+    expect(updated.metadata?.year, 2017);
+    expect(updated.metadata?.platforms, 'Nintendo Switch');
+    expect(updated.metadata?.description, '3D 箱庭动作冒险游戏。');
+
+    final rescanned = (await scanner.scan(root.path)).games.single;
+    final withRemote = LocalGame(
+      rescanned,
+      const GameRecord(
+        executable: 'Mario.exe',
+        familyAllowed: true,
+        metadata: GameMetadata(
+          id: 99,
+          title: 'English Title',
+          description: 'English description',
+          source: GameMetadataSource.rawg,
+        ),
+      ),
+    );
+    expect(withRemote.title, '超级马力欧 奥德赛');
+    expect(withRemote.metadata?.source, GameMetadataSource.local);
+    expect(withRemote.metadata?.description, '3D 箱庭动作冒险游戏。');
+  });
 }

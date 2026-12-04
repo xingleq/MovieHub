@@ -9,11 +9,31 @@ class GamepadHintActivity extends ValueNotifier<bool> {
   GamepadHintActivity() : super(false);
 
   Timer? _timer;
+  var _connected = false;
 
-  void show() {
+  bool get connected => _connected;
+
+  void setConnected(bool connected, {bool showWhenConnected = true}) {
+    if (_connected == connected) {
+      return;
+    }
+    _connected = connected;
     _timer?.cancel();
+    _timer = null;
+    if (!connected) {
+      value = false;
+    } else if (showWhenConnected) {
+      value = true;
+    }
+  }
+
+  void show({bool temporary = false}) {
+    _timer?.cancel();
+    _timer = null;
     value = true;
-    _timer = Timer(const Duration(seconds: 5), hide);
+    if (temporary || !_connected) {
+      _timer = Timer(const Duration(seconds: 5), hide);
+    }
   }
 
   void hide() {

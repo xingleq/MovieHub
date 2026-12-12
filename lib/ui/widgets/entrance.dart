@@ -21,7 +21,7 @@ class _EntranceState extends State<Entrance>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 420),
+      duration: const Duration(milliseconds: 360),
     );
     if (widget.delayMs <= 0) {
       _controller.forward();
@@ -42,17 +42,19 @@ class _EntranceState extends State<Entrance>
 
   @override
   Widget build(BuildContext context) {
+    final curve = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+    );
     return FadeTransition(
       opacity: CurvedAnimation(parent: _controller, curve: Curves.easeOut),
       child: SlideTransition(
-        position: Tween<Offset>(begin: const Offset(0, 0.06), end: Offset.zero)
-            .animate(
-              CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
-            ),
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.04),
+          end: Offset.zero,
+        ).animate(curve),
         child: ScaleTransition(
-          scale: Tween<double>(begin: 0.92, end: 1).animate(
-            CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
-          ),
+          scale: Tween<double>(begin: 0.96, end: 1).animate(curve),
           child: widget.child,
         ),
       ),

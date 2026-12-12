@@ -25,8 +25,11 @@ abstract final class AppRadius {
 
 /// Invariant animation durations.
 abstract final class AppDurations {
-  static const Duration hover = Duration(milliseconds: 140);
-  static const Duration fade = Duration(milliseconds: 220);
+  static const Duration hover = Duration(milliseconds: 180);
+  static const Duration fade = Duration(milliseconds: 240);
+  static const Duration content = Duration(milliseconds: 280);
+  static const Duration page = Duration(milliseconds: 320);
+  static const Duration backdrop = Duration(milliseconds: 460);
 }
 
 /// Semantic colors that vary between dark and light themes. Exposed as a

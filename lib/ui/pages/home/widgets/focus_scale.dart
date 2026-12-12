@@ -26,8 +26,9 @@ class FocusScale extends StatefulWidget {
     this.onActivate,
     this.onHighlightChanged,
     this.focusNode,
-    this.focusScale = 1.08,
-    this.hoverScale = 1.03,
+    this.focusScale = 1.07,
+    this.hoverScale = 1.04,
+    this.liftOffset = -6.0,
     this.autofocus = false,
     this.focusOnHover = false,
   });
@@ -38,6 +39,7 @@ class FocusScale extends StatefulWidget {
   final FocusNode? focusNode;
   final double focusScale;
   final double hoverScale;
+  final double liftOffset;
   final bool autofocus;
   final bool focusOnHover;
 
@@ -139,6 +141,13 @@ class _FocusScaleState extends State<FocusScale> {
         : _hovered
         ? widget.hoverScale
         : 1.0;
+    final lift = _pressed
+        ? 0.0
+        : _focused
+        ? widget.liftOffset
+        : _hovered
+        ? widget.liftOffset * 0.65
+        : 0.0;
 
     return FocusableActionDetector(
       focusNode: _focusNode,
@@ -195,11 +204,16 @@ class _FocusScaleState extends State<FocusScale> {
                   setState(() => _pressed = false);
                   widget.onActivate?.call();
                 },
-          child: AnimatedScale(
-            scale: scale,
+          child: AnimatedContainer(
             duration: AppDurations.hover,
-            curve: Curves.easeOutBack,
-            child: widget.builder(context, status),
+            curve: Curves.easeOutCubic,
+            transform: Matrix4.translationValues(0, lift, 0),
+            child: AnimatedScale(
+              scale: scale,
+              duration: AppDurations.hover,
+              curve: Curves.easeOutCubic,
+              child: widget.builder(context, status),
+            ),
           ),
         ),
       ),

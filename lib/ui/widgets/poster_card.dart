@@ -63,6 +63,8 @@ class PosterCard extends StatelessWidget {
       },
       child: Hoverable(
         onActivate: onOpenDetail,
+        showFocusFrame: false,
+        liftOffset: -4.0,
         builder: (context, hovered) {
           return GestureDetector(
             onTap: onOpenDetail,
@@ -75,6 +77,7 @@ class PosterCard extends StatelessWidget {
                   aspectRatio: 2 / 3,
                   child: AnimatedContainer(
                     duration: AppDurations.hover,
+                    curve: Curves.easeOutCubic,
                     decoration: BoxDecoration(
                       color: tokens.surface,
                       borderRadius: const BorderRadius.all(
@@ -82,15 +85,16 @@ class PosterCard extends StatelessWidget {
                       ),
                       border: Border.all(
                         color: hovered ? tokens.accent : tokens.cardBorder,
-                        width: hovered ? 3 : 2,
+                        width: hovered ? 3 : 1.5,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: tokens.accent.withValues(
-                            alpha: hovered ? 0.24 : 0.1,
-                          ),
-                          blurRadius: hovered ? 28 : 18,
-                          offset: Offset(0, hovered ? 10 : 6),
+                          color: hovered
+                              ? tokens.accent.withValues(alpha: 0.34)
+                              : tokens.hardShadow.withValues(alpha: 0.14),
+                          blurRadius: hovered ? 26 : 14,
+                          spreadRadius: hovered ? 1 : 0,
+                          offset: Offset(0, hovered ? 10 : 5),
                         ),
                       ],
                     ),
@@ -104,10 +108,38 @@ class PosterCard extends StatelessWidget {
                           fit: StackFit.expand,
                           children: [
                             AnimatedScale(
-                              scale: hovered ? 1.04 : 1.0,
-                              duration: AppDurations.hover,
-                              curve: Curves.easeOutBack,
+                              scale: hovered ? 1.05 : 1.0,
+                              duration: AppDurations.content,
+                              curve: Curves.easeOutCubic,
                               child: _PosterImage(posterPath: rep.posterPath),
+                            ),
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              height: 48,
+                              child: IgnorePointer(
+                                child: AnimatedOpacity(
+                                  opacity: hovered ? 1 : 0,
+                                  duration: AppDurations.hover,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          tokens.brickHighlight.withValues(
+                                            alpha: 0.22,
+                                          ),
+                                          tokens.brickHighlight.withValues(
+                                            alpha: 0.0,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                             AnimatedOpacity(
                               opacity: hovered ? 1 : 0,

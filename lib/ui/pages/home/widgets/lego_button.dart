@@ -31,6 +31,7 @@ class LegoButton extends StatelessWidget {
       autofocus: autofocus,
       focusScale: 1.04,
       hoverScale: 1.02,
+      liftOffset: -2.0,
       builder: (context, status) {
         final faceColor = primary
             ? tokens.accent

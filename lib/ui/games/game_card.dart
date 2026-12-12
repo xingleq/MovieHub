@@ -115,22 +115,33 @@ class GameCard extends StatelessWidget {
                 child: SizedBox(
                   width: 180,
                   height: 270,
-                  child: DecoratedBox(
+                  child: AnimatedContainer(
+                    duration: AppDurations.hover,
+                    curve: Curves.easeOutCubic,
                     decoration: BoxDecoration(
                       color: tokens.surface,
                       borderRadius: BorderRadius.circular(AppRadius.lg),
                       border: Border.all(
                         color: highlighted ? tokens.accent : tokens.cardBorder,
-                        width: highlighted ? 3.5 : 2,
+                        width: highlighted ? 3.0 : 1.5,
                       ),
                       boxShadow: [
                         BoxShadow(
                           color: highlighted
-                              ? tokens.accent.withValues(alpha: 0.5)
-                              : Colors.black.withValues(alpha: 0.22),
-                          blurRadius: highlighted ? 24 : 12,
-                          offset: const Offset(0, 6),
+                              ? tokens.accent.withValues(alpha: 0.48)
+                              : tokens.hardShadow.withValues(alpha: 0.24),
+                          blurRadius: highlighted ? 26 : 12,
+                          spreadRadius: highlighted ? 1 : 0,
+                          offset: Offset(0, highlighted ? 10 : 6),
                         ),
+                        if (highlighted)
+                          BoxShadow(
+                            color: tokens.brickHighlight.withValues(
+                              alpha: 0.16,
+                            ),
+                            blurRadius: 12,
+                            offset: const Offset(0, -1),
+                          ),
                       ],
                     ),
                     child: Padding(
@@ -140,7 +151,40 @@ class GameCard extends StatelessWidget {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            GameArtwork(game: game),
+                            AnimatedScale(
+                              scale: highlighted ? 1.04 : 1.0,
+                              duration: AppDurations.content,
+                              curve: Curves.easeOutCubic,
+                              child: GameArtwork(game: game),
+                            ),
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              height: 56,
+                              child: IgnorePointer(
+                                child: AnimatedOpacity(
+                                  opacity: highlighted ? 1.0 : 0.0,
+                                  duration: AppDurations.hover,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          tokens.brickHighlight.withValues(
+                                            alpha: 0.24,
+                                          ),
+                                          tokens.brickHighlight.withValues(
+                                            alpha: 0.0,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                             Positioned(
                               left: 0,
                               right: 0,
@@ -151,9 +195,9 @@ class GameCard extends StatelessWidget {
                                     begin: Alignment.topCenter,
                                     end: Alignment.bottomCenter,
                                     colors: [
-                                      Colors.transparent,
-                                      Colors.black.withValues(alpha: 0.72),
-                                      Colors.black.withValues(alpha: 0.92),
+                                      tokens.scrim.withValues(alpha: 0.0),
+                                      tokens.scrim.withValues(alpha: 0.72),
+                                      tokens.scrim.withValues(alpha: 0.94),
                                     ],
                                     stops: const [0, 0.45, 1],
                                   ),
@@ -186,7 +230,7 @@ class GameCard extends StatelessWidget {
                                 child: Container(
                                   padding: const EdgeInsets.all(4),
                                   decoration: BoxDecoration(
-                                    color: Colors.black.withValues(alpha: 0.55),
+                                    color: tokens.scrim.withValues(alpha: 0.65),
                                     shape: BoxShape.circle,
                                   ),
                                   child: Icon(
@@ -202,8 +246,8 @@ class GameCard extends StatelessWidget {
                               child: IconButton(
                                 tooltip: '游戏详情',
                                 style: IconButton.styleFrom(
-                                  backgroundColor: Colors.black.withValues(
-                                    alpha: 0.58,
+                                  backgroundColor: tokens.scrim.withValues(
+                                    alpha: 0.65,
                                   ),
                                   foregroundColor: tokens.brickHighlight,
                                   shape: const CircleBorder(),

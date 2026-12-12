@@ -248,31 +248,58 @@ class _GlassSurface extends StatelessWidget {
     return ClipRRect(
       borderRadius: const BorderRadius.all(Radius.circular(AppRadius.xl)),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: tokens.surface.withValues(alpha: isDark ? 0.88 : 0.90),
+            color: tokens.surface.withValues(alpha: isDark ? 0.84 : 0.88),
             borderRadius: const BorderRadius.all(Radius.circular(AppRadius.xl)),
             border: Border.all(
               color: isDark
-                  ? tokens.cardBorder.withValues(alpha: 0.9)
+                  ? tokens.brickHighlight.withValues(alpha: 0.14)
                   : tokens.cardBorder,
               width: 1.5,
             ),
             boxShadow: [
               BoxShadow(
-                color: tokens.hardShadow.withValues(alpha: isDark ? 0.45 : 0.2),
-                blurRadius: 0,
-                offset: const Offset(0, 4),
+                color: tokens.hardShadow.withValues(alpha: isDark ? 0.42 : 0.16),
+                blurRadius: 16,
+                offset: const Offset(0, 8),
               ),
               BoxShadow(
-                color: tokens.accent.withValues(alpha: 0.14),
-                blurRadius: 18,
+                color: tokens.accent.withValues(alpha: isDark ? 0.16 : 0.10),
+                blurRadius: 24,
                 offset: const Offset(0, 6),
               ),
             ],
           ),
-          child: child,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 1.5,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          tokens.brickHighlight.withValues(alpha: 0.0),
+                          tokens.brickHighlight.withValues(
+                            alpha: isDark ? 0.28 : 0.72,
+                          ),
+                          tokens.brickHighlight.withValues(alpha: 0.0),
+                        ],
+                        stops: const [0.06, 0.5, 0.94],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              child,
+            ],
+          ),
         ),
       ),
     );
@@ -489,67 +516,86 @@ class _NavigationItemState extends State<_NavigationItem> {
           scale: _pressed
               ? 0.96
               : _focused
-              ? 1.06
+              ? 1.05
               : _hovered
-              ? 1.03
+              ? 1.02
               : 1,
           duration: AppDurations.hover,
-          curve: Curves.easeOutBack,
-          child: TextButton.icon(
-            focusNode: _focusNode,
-            onPressed: widget.onPressed,
-            style:
-                TextButton.styleFrom(
-                  foregroundColor: foreground,
-                  backgroundColor: widget.selected
-                      ? sectionColor
-                      : _focused || _hovered
-                      ? sectionColor.withValues(alpha: 0.15)
-                      : tokens.surface.withValues(alpha: 0),
-                  shadowColor: sectionColor,
-                  elevation: _focused ? 7 : 0,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.all(
-                      Radius.circular(AppRadius.md),
-                    ),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm + 2,
-                    vertical: AppSpacing.sm,
-                  ),
-                ).copyWith(
-                  overlayColor: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.pressed)) {
-                      return tokens.brickHighlight.withValues(alpha: 0.2);
-                    }
-                    if (states.contains(WidgetState.focused) ||
-                        states.contains(WidgetState.hovered)) {
-                      return tokens.brickHighlight.withValues(alpha: 0.1);
-                    }
-                    return tokens.surface.withValues(alpha: 0);
-                  }),
-                  side: WidgetStatePropertyAll(
-                    BorderSide(
-                      color: _focused
-                          ? tokens.brickHighlight
-                          : widget.selected
-                          ? sectionColor
-                          : tokens.surface.withValues(alpha: 0),
-                      width: _focused ? 3 : 2,
-                    ),
-                  ),
-                ),
-            icon: BlockIcon(
-              _sectionAsset(widget.section),
-              size: 26,
-              color: iconColor,
+          curve: Curves.easeOutCubic,
+          child: AnimatedContainer(
+            duration: AppDurations.hover,
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              borderRadius: const BorderRadius.all(
+                Radius.circular(AppRadius.md),
+              ),
+              boxShadow: widget.selected || _focused
+                  ? [
+                      BoxShadow(
+                        color: sectionColor.withValues(
+                          alpha: _focused ? 0.45 : 0.30,
+                        ),
+                        blurRadius: _focused ? 16 : 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ]
+                  : const [],
             ),
-            label: Text(
-              _navLabel(widget.section),
-              style: const TextStyle(
-                fontFamily: AppFonts.pixelLabel,
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
+            child: TextButton.icon(
+              focusNode: _focusNode,
+              onPressed: widget.onPressed,
+              style:
+                  TextButton.styleFrom(
+                    foregroundColor: foreground,
+                    backgroundColor: widget.selected
+                        ? sectionColor
+                        : _focused || _hovered
+                        ? sectionColor.withValues(alpha: 0.15)
+                        : tokens.surface.withValues(alpha: 0),
+                    elevation: 0,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(
+                        Radius.circular(AppRadius.md),
+                      ),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm + 2,
+                      vertical: AppSpacing.sm,
+                    ),
+                  ).copyWith(
+                    overlayColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.pressed)) {
+                        return tokens.brickHighlight.withValues(alpha: 0.2);
+                      }
+                      if (states.contains(WidgetState.focused) ||
+                          states.contains(WidgetState.hovered)) {
+                        return tokens.brickHighlight.withValues(alpha: 0.1);
+                      }
+                      return tokens.surface.withValues(alpha: 0);
+                    }),
+                    side: WidgetStatePropertyAll(
+                      BorderSide(
+                        color: _focused
+                            ? tokens.brickHighlight
+                            : widget.selected
+                            ? sectionColor
+                            : tokens.surface.withValues(alpha: 0),
+                        width: _focused ? 2.5 : 1.5,
+                      ),
+                    ),
+                  ),
+              icon: BlockIcon(
+                _sectionAsset(widget.section),
+                size: 26,
+                color: iconColor,
+              ),
+              label: Text(
+                _navLabel(widget.section),
+                style: const TextStyle(
+                  fontFamily: AppFonts.pixelLabel,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
               ),
             ),
           ),

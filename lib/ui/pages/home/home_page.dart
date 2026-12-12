@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/home_shelf.dart';
@@ -54,8 +55,35 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  final _shelfController = ScrollController();
   Object? _focusedIdentity;
   String? _prefetchSignature;
+
+  @override
+  void dispose() {
+    _shelfController.dispose();
+    super.dispose();
+  }
+
+  void _handleShelfScroll(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || !_shelfController.hasClients) {
+      return;
+    }
+    final delta = event.scrollDelta.dy != 0
+        ? event.scrollDelta.dy
+        : event.scrollDelta.dx;
+    if (delta == 0) {
+      return;
+    }
+    final position = _shelfController.position;
+    final target = (position.pixels + delta * 1.15).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (target != position.pixels) {
+      _shelfController.jumpTo(target);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -100,10 +128,32 @@ class _HomePageState extends State<HomePage> {
           fit: StackFit.expand,
           children: [
             Positioned.fill(
-              child: switch (featured.media) {
-                final MediaItem item => _TmdbBackdrop(item: item),
-                null => GameArtwork(game: featured.game!, backdrop: true),
-              },
+              child: AnimatedSwitcher(
+                duration: AppDurations.backdrop,
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                layoutBuilder: (currentChild, previousChildren) => Stack(
+                  fit: StackFit.expand,
+                  children: [...previousChildren, ?currentChild],
+                ),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(
+                    scale: Tween<double>(
+                      begin: 1.035,
+                      end: 1.0,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey<String>('home-backdrop:${featured.identity}'),
+                  child: switch (featured.media) {
+                    final MediaItem item => _TmdbBackdrop(item: item),
+                    null => GameArtwork(game: featured.game!, backdrop: true),
+                  },
+                ),
+              ),
             ),
             Positioned.fill(child: _BackdropScrim(compact: compact)),
             if (selected != null)
@@ -113,7 +163,33 @@ class _HomePageState extends State<HomePage> {
                 width: compact
                     ? math.min(520, constraints.maxWidth * 0.48)
                     : math.min(640, constraints.maxWidth * 0.42),
-                child: _buildInformation(selected, short),
+                child: AnimatedSwitcher(
+                  duration: AppDurations.content,
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  layoutBuilder: (currentChild, previousChildren) => Stack(
+                    alignment: Alignment.topLeft,
+                    children: [
+                      for (final child in previousChildren)
+                        IgnorePointer(child: ExcludeFocus(child: child)),
+                      ?currentChild,
+                    ],
+                  ),
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.04),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey<String>('home-info:${selected.identity}'),
+                    child: _buildInformation(selected, short),
+                  ),
+                ),
               ),
             if (controller.error != null || widget.gameMessage != null)
               Positioned(
@@ -141,58 +217,105 @@ class _HomePageState extends State<HomePage> {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      Colors.transparent,
-                      AppTokens.of(context).scrim.withValues(alpha: 0.6),
-                      AppTokens.of(context).scrim.withValues(alpha: 0.92),
+                      AppTokens.of(context).scrim.withValues(alpha: 0.0),
+                      AppTokens.of(context).scrim.withValues(alpha: 0.62),
+                      AppTokens.of(context).scrim.withValues(alpha: 0.94),
                     ],
-                    stops: const [0, 0.3, 1],
+                    stops: const [0, 0.34, 1],
                   ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (candidates.any(
-                      (entry) =>
-                          entry.game?.metadata?.source ==
-                          GameMetadataSource.rawg,
-                    ))
-                      Padding(
-                        padding: EdgeInsets.only(
-                          left: horizontalPadding,
-                          bottom: AppSpacing.xs,
-                        ),
-                        child: const RawgAttribution(onDarkBackdrop: true),
-                      )
-                    else
-                      const SizedBox(height: AppSpacing.xl),
-                    Expanded(
-                      child: FocusTraversalGroup(
-                        policy: ReadingOrderTraversalPolicy(),
-                        child: ListView.separated(
-                          clipBehavior: Clip.none,
-                          padding: EdgeInsets.fromLTRB(
-                            horizontalPadding - 15,
-                            0,
-                            horizontalPadding,
-                            24,
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        horizontalPadding,
+                        AppSpacing.sm,
+                        horizontalPadding,
+                        AppSpacing.sm,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 4,
+                            height: 14,
+                            decoration: BoxDecoration(
+                              color: AppTokens.of(context).accent,
+                              borderRadius: const BorderRadius.all(
+                                Radius.circular(AppRadius.sm),
+                              ),
+                            ),
                           ),
-                          scrollDirection: Axis.horizontal,
-                          itemCount: candidates.length,
-                          findItemIndexCallback: (key) {
-                            if (key is! ValueKey<Object>) {
-                              return null;
-                            }
-                            final index = candidates.indexWhere(
-                              (item) => item.identity == key.value,
-                            );
-                            return index < 0 ? null : index;
-                          },
-                          separatorBuilder: (context, index) =>
-                              const SizedBox(width: AppSpacing.md),
-                          itemBuilder: (context, index) {
-                            final entry = candidates[index];
-                            return _buildCard(entry, autofocus: index == 0);
-                          },
+                          const SizedBox(width: AppSpacing.sm),
+                          Text(
+                            '最近常玩与观看',
+                            style: TextStyle(
+                              color: AppTokens.of(
+                                context,
+                              ).brickHighlight.withValues(alpha: 0.92),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              shadows: [
+                                Shadow(
+                                  color: AppTokens.of(context).scrim,
+                                  blurRadius: 8,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Text(
+                            '共 ${candidates.length} 项',
+                            style: TextStyle(
+                              color: AppTokens.of(
+                                context,
+                              ).brickHighlight.withValues(alpha: 0.64),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const Spacer(),
+                          if (candidates.any(
+                            (entry) =>
+                                entry.game?.metadata?.source ==
+                                GameMetadataSource.rawg,
+                          ))
+                            const RawgAttribution(onDarkBackdrop: true),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Listener(
+                        onPointerSignal: _handleShelfScroll,
+                        child: FocusTraversalGroup(
+                          policy: ReadingOrderTraversalPolicy(),
+                          child: ListView.separated(
+                            controller: _shelfController,
+                            clipBehavior: Clip.none,
+                            padding: EdgeInsets.fromLTRB(
+                              horizontalPadding - 15,
+                              AppSpacing.xs,
+                              horizontalPadding,
+                              24,
+                            ),
+                            scrollDirection: Axis.horizontal,
+                            itemCount: candidates.length,
+                            findItemIndexCallback: (key) {
+                              if (key is! ValueKey<Object>) {
+                                return null;
+                              }
+                              final index = candidates.indexWhere(
+                                (item) => item.identity == key.value,
+                              );
+                              return index < 0 ? null : index;
+                            },
+                            separatorBuilder: (context, index) =>
+                                const SizedBox(width: AppSpacing.md),
+                            itemBuilder: (context, index) {
+                              final entry = candidates[index];
+                              return _buildCard(entry, autofocus: index == 0);
+                            },
+                          ),
                         ),
                       ),
                     ),
@@ -348,7 +471,7 @@ class _HomePageState extends State<HomePage> {
 }
 
 class _TmdbBackdrop extends StatelessWidget {
-  const _TmdbBackdrop({super.key, required this.item});
+  const _TmdbBackdrop({required this.item});
 
   final MediaItem item;
 

@@ -12,12 +12,16 @@ class Hoverable extends StatefulWidget {
     this.cursor = SystemMouseCursors.click,
     this.onActivate,
     this.onHighlightChanged,
+    this.showFocusFrame = true,
+    this.liftOffset = 0.0,
   });
 
   final Widget Function(BuildContext context, bool hovered) builder;
   final MouseCursor cursor;
   final VoidCallback? onActivate;
   final ValueChanged<bool>? onHighlightChanged;
+  final bool showFocusFrame;
+  final double liftOffset;
 
   @override
   State<Hoverable> createState() => _HoverableState();
@@ -80,31 +84,43 @@ class _HoverableState extends State<Hoverable> {
         onEnter: (_) => _setHovered(true),
         onExit: (_) => _setHovered(false),
         child: AnimatedScale(
-          scale: _focused ? 1.06 : 1,
+          scale: _focused
+              ? 1.06
+              : _hovered && widget.liftOffset != 0
+              ? 1.02
+              : 1,
           duration: AppDurations.hover,
-          curve: Curves.easeOutBack,
+          curve: Curves.easeOutCubic,
           child: AnimatedContainer(
             duration: AppDurations.hover,
-            decoration: BoxDecoration(
-              color: _focused
-                  ? tokens.accent.withValues(alpha: 0.1)
-                  : Colors.transparent,
-              borderRadius: const BorderRadius.all(
-                Radius.circular(AppRadius.md),
-              ),
-              border: _focused
-                  ? Border.all(color: tokens.accent, width: 3)
-                  : null,
-              boxShadow: _focused
-                  ? [
-                      BoxShadow(
-                        color: tokens.accent.withValues(alpha: 0.24),
-                        blurRadius: 28,
-                        offset: const Offset(0, 10),
-                      ),
-                    ]
-                  : const [],
+            curve: Curves.easeOutCubic,
+            transform: Matrix4.translationValues(
+              0,
+              (_hovered || _focused) ? widget.liftOffset : 0,
+              0,
             ),
+            decoration: widget.showFocusFrame
+                ? BoxDecoration(
+                    color: _focused
+                        ? tokens.accent.withValues(alpha: 0.1)
+                        : tokens.surface.withValues(alpha: 0),
+                    borderRadius: const BorderRadius.all(
+                      Radius.circular(AppRadius.md),
+                    ),
+                    border: _focused
+                        ? Border.all(color: tokens.accent, width: 3)
+                        : null,
+                    boxShadow: _focused
+                        ? [
+                            BoxShadow(
+                              color: tokens.accent.withValues(alpha: 0.24),
+                              blurRadius: 28,
+                              offset: const Offset(0, 10),
+                            ),
+                          ]
+                        : const [],
+                  )
+                : null,
             child: widget.builder(context, _hovered || _focused),
           ),
         ),

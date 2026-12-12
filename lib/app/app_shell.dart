@@ -78,6 +78,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   FocusNode? _focusBeforeGame;
   FocusHighlightStrategy? _previousHighlightStrategy;
   var _section = AppSection.home;
+  var _sectionDirection = 1;
   MediaIdentity? _detailIdentity;
   String? _detailSeriesKey;
   MediaItem? _playerItem;
@@ -441,7 +442,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (_section == AppSection.settings && section != AppSection.settings) {
       _settings.lockSettings();
     }
+    final sections = _settings.visibleSections;
+    final currentIndex = sections.indexOf(_selectedSection);
+    final nextIndex = sections.indexOf(section);
+    final direction =
+        currentIndex >= 0 && nextIndex >= 0 && nextIndex != currentIndex
+        ? (nextIndex > currentIndex ? 1 : -1)
+        : _sectionDirection;
     setState(() {
+      _sectionDirection = direction;
       _section = section;
       _detailIdentity = null;
       _detailSeriesKey = null;
@@ -879,30 +888,48 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                               ),
                             ),
                           ),
-                        if (_playerItem case final MediaItem item)
-                          _PlayerOverlay(
-                            key: ValueKey(
-                              'player:$_playerToken:${item.sourceId}:${item.path}',
-                            ),
-                            child: PlayerPage(
-                              item: item,
-                              startAt: _playerStartAt,
-                              previousEpisodeOf: _library.previousEpisodeOf,
-                              nextEpisodeOf: _library.nextEpisodeOf,
-                              episodesOf: _library.episodesOf,
-                              playbackUriOf: _library.playbackUriOf,
-                              subtitlePreference: _settings.subtitlePreference,
-                              audioPreference: _settings.audioPreference,
-                              settings: _settings,
-                              gamepad: _playerGamepad.stream,
-                              gamepadHints: _gamepadHints,
-                              onClose: _closePlayer,
-                              onProgressChanged: _library.savePlaybackProgress,
-                              onPlaybackStarted: (item) => unawaited(
-                                _library.recordPlaybackStarted(item),
-                              ),
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            ignoring: _playerItem == null,
+                            child: AnimatedSwitcher(
+                              duration: AppDurations.fade,
+                              reverseDuration: AppDurations.hover,
+                              switchInCurve: Curves.easeOutCubic,
+                              switchOutCurve: Curves.easeInCubic,
+                              child: switch (_playerItem) {
+                                final MediaItem item => _PlayerOverlay(
+                                  key: ValueKey(
+                                    'player:$_playerToken:${item.sourceId}:${item.path}',
+                                  ),
+                                  child: PlayerPage(
+                                    item: item,
+                                    startAt: _playerStartAt,
+                                    previousEpisodeOf:
+                                        _library.previousEpisodeOf,
+                                    nextEpisodeOf: _library.nextEpisodeOf,
+                                    episodesOf: _library.episodesOf,
+                                    playbackUriOf: _library.playbackUriOf,
+                                    subtitlePreference:
+                                        _settings.subtitlePreference,
+                                    audioPreference: _settings.audioPreference,
+                                    settings: _settings,
+                                    gamepad: _playerGamepad.stream,
+                                    gamepadHints: _gamepadHints,
+                                    onClose: _closePlayer,
+                                    onProgressChanged:
+                                        _library.savePlaybackProgress,
+                                    onPlaybackStarted: (item) => unawaited(
+                                      _library.recordPlaybackStarted(item),
+                                    ),
+                                  ),
+                                ),
+                                null => const SizedBox.shrink(
+                                  key: ValueKey('player:idle'),
+                                ),
+                              },
                             ),
                           ),
+                        ),
                       ],
                     ),
                   );
@@ -962,12 +989,18 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                   ),
                   transitionBuilder: (child, animation) => FadeTransition(
                     opacity: animation,
-                    child: ScaleTransition(
-                      scale: Tween<double>(
-                        begin: 0.96,
-                        end: 1,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.03),
+                        end: Offset.zero,
                       ).animate(animation),
-                      child: child,
+                      child: ScaleTransition(
+                        scale: Tween<double>(
+                          begin: 0.975,
+                          end: 1,
+                        ).animate(animation),
+                        child: child,
+                      ),
                     ),
                   ),
                   child: detail,
@@ -1058,6 +1091,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           _AnimatedSection(
             key: ValueKey(section),
             active: _selectedSection == section,
+            direction: _sectionDirection,
             child: FocusScope(
               node: _sectionFocus[section],
               child: pages[section]!,
@@ -1316,7 +1350,7 @@ class _PlayerOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Positioned.fill(
+    return SizedBox.expand(
       child: DecoratedBox(
         decoration: const BoxDecoration(color: Colors.black),
         child: child,
@@ -1325,17 +1359,18 @@ class _PlayerOverlay extends StatelessWidget {
   }
 }
 
-/// Replays a quick fade/slide when its section becomes the active one, so
-/// switching rail sections feels animated while IndexedStack keeps each
-/// page's state (search, sort, scroll) alive.
+/// Replays a directional fade/slide when its section becomes active, so
+/// switching sections feels spatial while keeping each page's state alive.
 class _AnimatedSection extends StatefulWidget {
   const _AnimatedSection({
     super.key,
     required this.active,
+    required this.direction,
     required this.child,
   });
 
   final bool active;
+  final int direction;
   final Widget child;
 
   @override
@@ -1345,14 +1380,15 @@ class _AnimatedSection extends StatefulWidget {
 class _AnimatedSectionState extends State<_AnimatedSection>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  var _slideBegin = Offset.zero;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 320),
-      reverseDuration: const Duration(milliseconds: 180),
+      duration: AppDurations.page,
+      reverseDuration: AppDurations.hover,
       value: widget.active ? 1 : 0,
     );
   }
@@ -1361,8 +1397,10 @@ class _AnimatedSectionState extends State<_AnimatedSection>
   void didUpdateWidget(_AnimatedSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active && !oldWidget.active) {
+      _slideBegin = Offset(0.035 * widget.direction, 0);
       _controller.forward(from: 0);
     } else if (!widget.active && oldWidget.active) {
+      _slideBegin = Offset(-0.025 * widget.direction, 0);
       _controller.reverse();
     }
   }
@@ -1375,17 +1413,28 @@ class _AnimatedSectionState extends State<_AnimatedSection>
 
   @override
   Widget build(BuildContext context) {
+    final motion = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
     return FadeTransition(
       opacity: CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-      child: ScaleTransition(
-        scale: Tween<double>(begin: 0.96, end: 1).animate(
-          CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
+      child: SlideTransition(
+        position: Tween<Offset>(begin: _slideBegin, end: Offset.zero).animate(
+          motion,
         ),
-        child: ExcludeFocus(
-          excluding: !widget.active,
-          child: ExcludeSemantics(
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.985, end: 1).animate(motion),
+          child: ExcludeFocus(
             excluding: !widget.active,
-            child: IgnorePointer(ignoring: !widget.active, child: widget.child),
+            child: ExcludeSemantics(
+              excluding: !widget.active,
+              child: IgnorePointer(
+                ignoring: !widget.active,
+                child: widget.child,
+              ),
+            ),
           ),
         ),
       ),

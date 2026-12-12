@@ -77,15 +77,17 @@ class _MovieCardState extends State<MovieCard> {
                     onExit: (_) => setState(() => _hovering = false),
                     child: GestureDetector(
                       onTap: widget.onOpenDetails,
-                      child: Container(
+                      child: AnimatedContainer(
                         key: ValueKey(
                           'home-poster:${widget.item.sourceId}:${widget.item.path}',
                         ),
+                        duration: AppDurations.hover,
+                        curve: Curves.easeOutCubic,
                         width: MovieCard.posterWidth,
                         height: MovieCard.posterHeight,
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.3),
+                          color: tokens.scrim.withValues(alpha: 0.35),
                           borderRadius: const BorderRadius.all(
                             Radius.circular(AppRadius.lg),
                           ),
@@ -93,17 +95,25 @@ class _MovieCardState extends State<MovieCard> {
                             color: highlighted
                                 ? tokens.accent
                                 : tokens.brickHighlight.withValues(alpha: 0.28),
-                            width: highlighted ? 3.5 : 2,
+                            width: highlighted ? 3.0 : 1.5,
                           ),
                           boxShadow: [
                             BoxShadow(
                               color: highlighted
-                                  ? tokens.accent.withValues(alpha: 0.65)
-                                  : Colors.black.withValues(alpha: 0.35),
+                                  ? tokens.accent.withValues(alpha: 0.58)
+                                  : tokens.scrim.withValues(alpha: 0.42),
                               blurRadius: highlighted ? 28 : 14,
-                              spreadRadius: highlighted ? 2 : 0,
-                              offset: const Offset(0, 8),
+                              spreadRadius: highlighted ? 1.5 : 0,
+                              offset: Offset(0, highlighted ? 10 : 6),
                             ),
+                            if (highlighted)
+                              BoxShadow(
+                                color: tokens.brickHighlight.withValues(
+                                  alpha: 0.16,
+                                ),
+                                blurRadius: 12,
+                                offset: const Offset(0, -1),
+                              ),
                           ],
                         ),
                         child: ClipRRect(
@@ -113,15 +123,48 @@ class _MovieCardState extends State<MovieCard> {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              CachedTmdbImage(
-                                url:
-                                    widget.item.posterPath == null ||
-                                        widget.item.posterPath!.isEmpty
-                                    ? null
-                                    : TmdbClient.posterUrl(
-                                        widget.item.posterPath!,
+                              AnimatedScale(
+                                scale: highlighted ? 1.04 : 1.0,
+                                duration: AppDurations.content,
+                                curve: Curves.easeOutCubic,
+                                child: CachedTmdbImage(
+                                  url:
+                                      widget.item.posterPath == null ||
+                                          widget.item.posterPath!.isEmpty
+                                      ? null
+                                      : TmdbClient.posterUrl(
+                                          widget.item.posterPath!,
+                                        ),
+                                  cacheWidth: 360,
+                                ),
+                              ),
+                              Positioned(
+                                top: 0,
+                                left: 0,
+                                right: 0,
+                                height: 56,
+                                child: IgnorePointer(
+                                  child: AnimatedOpacity(
+                                    opacity: highlighted ? 1.0 : 0.0,
+                                    duration: AppDurations.hover,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            tokens.brickHighlight.withValues(
+                                              alpha: 0.22,
+                                            ),
+                                            tokens.brickHighlight.withValues(
+                                              alpha: 0.0,
+                                            ),
+                                          ],
+                                        ),
                                       ),
-                                cacheWidth: 360,
+                                    ),
+                                  ),
+                                ),
                               ),
                               if (widget.item.playbackProgress > 0)
                                 Align(
@@ -142,18 +185,40 @@ class _MovieCardState extends State<MovieCard> {
                                     ),
                                   ),
                                 ),
-                              if (_hovering)
-                                Container(
-                                  color: Colors.black.withValues(alpha: 0.5),
-                                  child: Center(
-                                    child: PosterPlayButton(
-                                      key: ValueKey(
-                                        'home-play:${widget.item.sourceId}:${widget.item.path}',
+                              AnimatedSwitcher(
+                                duration: AppDurations.hover,
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                child: _hovering
+                                    ? Container(
+                                        key: const ValueKey('hover-play'),
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                              tokens.scrim.withValues(
+                                                alpha: 0.28,
+                                              ),
+                                              tokens.scrim.withValues(
+                                                alpha: 0.64,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        child: Center(
+                                          child: PosterPlayButton(
+                                            key: ValueKey(
+                                              'home-play:${widget.item.sourceId}:${widget.item.path}',
+                                            ),
+                                            onPressed: widget.onPlay,
+                                          ),
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(
+                                        key: ValueKey('idle'),
                                       ),
-                                      onPressed: widget.onPlay,
-                                    ),
-                                  ),
-                                ),
+                              ),
                             ],
                           ),
                         ),

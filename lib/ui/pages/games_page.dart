@@ -238,81 +238,105 @@ class _FeaturedGame extends StatelessWidget {
             ? math.min(580.0, math.max(320.0, maxWidth * 0.44))
             : 620.0;
 
-        final infoColumn = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              game.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                fontSize: large ? 34 : 28,
-                height: 1.15,
-                color: tokens.brickHighlight,
-                shadows: [Shadow(color: tokens.scrim, blurRadius: 14)],
-              ),
+        final infoColumn = AnimatedSwitcher(
+          duration: AppDurations.content,
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          layoutBuilder: (currentChild, previousChildren) => Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              for (final child in previousChildren)
+                IgnorePointer(child: ExcludeFocus(child: child)),
+              ?currentChild,
+            ],
+          ),
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.04),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
             ),
-            if (tags.isNotEmpty || game.record.favorite) ...[
-              const SizedBox(height: AppSpacing.md),
+          ),
+          child: Column(
+            key: ValueKey<String>('info:${game.id}'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                game.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                  fontSize: large ? 34 : 28,
+                  height: 1.15,
+                  color: tokens.brickHighlight,
+                  shadows: [Shadow(color: tokens.scrim, blurRadius: 14)],
+                ),
+              ),
+              if (tags.isNotEmpty || game.record.favorite) ...[
+                const SizedBox(height: AppSpacing.md),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    for (final tag in tags) _FeaturedTag(label: tag),
+                    if (game.record.favorite)
+                      _FeaturedTag(
+                        label: '已收藏',
+                        icon: Icons.favorite_rounded,
+                        iconColor: tokens.brickRed,
+                      ),
+                  ],
+                ),
+              ],
+              if (metadata case GameMetadata(:final description)
+                  when description.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  description,
+                  maxLines: wide ? 4 : 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: tokens.brickHighlight.withValues(alpha: 0.90),
+                    fontSize: large ? 15 : 14,
+                    height: 1.6,
+                    shadows: [Shadow(color: tokens.scrim, blurRadius: 8)],
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.xl),
               Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.xs,
+                spacing: AppSpacing.md,
+                runSpacing: AppSpacing.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  for (final tag in tags) _FeaturedTag(label: tag),
-                  if (game.record.favorite)
-                    _FeaturedTag(
-                      label: '已收藏',
-                      icon: Icons.favorite_rounded,
-                      iconColor: tokens.brickRed,
+                  if (game.canLaunch)
+                    JellyButton(
+                      icon: Icons.play_arrow_rounded,
+                      label: '开始游戏',
+                      tone: JellyTone.sunny,
+                      onPressed: onPlay,
                     ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: tokens.scrim.withValues(alpha: 0.52),
+                      foregroundColor: tokens.brickHighlight,
+                      side: BorderSide(
+                        color: tokens.brickHighlight.withValues(alpha: 0.55),
+                        width: 1.5,
+                      ),
+                    ),
+                    onPressed: onDetails,
+                    icon: const Icon(Icons.info_outline, size: 20),
+                    label: const Text('游戏详情'),
+                  ),
                 ],
               ),
             ],
-            if (metadata case GameMetadata(:final description)
-                when description.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                description,
-                maxLines: wide ? 4 : 3,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: tokens.brickHighlight.withValues(alpha: 0.90),
-                  fontSize: large ? 15 : 14,
-                  height: 1.6,
-                  shadows: [Shadow(color: tokens.scrim, blurRadius: 8)],
-                ),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.xl),
-            Wrap(
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.sm,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (game.canLaunch)
-                  JellyButton(
-                    icon: Icons.play_arrow_rounded,
-                    label: '开始游戏',
-                    tone: JellyTone.sunny,
-                    onPressed: onPlay,
-                  ),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: tokens.scrim.withValues(alpha: 0.52),
-                    foregroundColor: tokens.brickHighlight,
-                    side: BorderSide(
-                      color: tokens.brickHighlight.withValues(alpha: 0.55),
-                      width: 1.5,
-                    ),
-                  ),
-                  onPressed: onDetails,
-                  icon: const Icon(Icons.info_outline, size: 20),
-                  label: const Text('游戏详情'),
-                ),
-              ],
-            ),
-          ],
+          ),
         );
 
         final content = wide
@@ -345,7 +369,31 @@ class _FeaturedGame extends StatelessWidget {
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(AppRadius.lg - 2),
-                          child: GameArtwork(game: game, cacheWidth: 420),
+                          child: AnimatedSwitcher(
+                            duration: AppDurations.content,
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            layoutBuilder: (currentChild, previousChildren) =>
+                                Stack(
+                                  fit: StackFit.expand,
+                                  children: [...previousChildren, ?currentChild],
+                                ),
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                                  opacity: animation,
+                                  child: ScaleTransition(
+                                    scale: Tween<double>(
+                                      begin: 0.96,
+                                      end: 1.0,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                                ),
+                            child: KeyedSubtree(
+                              key: ValueKey<String>('cover:${game.id}'),
+                              child: GameArtwork(game: game, cacheWidth: 420),
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(width: AppSpacing.xl),
@@ -395,7 +443,29 @@ class _FeaturedGame extends StatelessWidget {
                   bottom: 0,
                   right: 0,
                   width: artworkWidth,
-                  child: GameArtwork(game: game, backdrop: true),
+                  child: AnimatedSwitcher(
+                    duration: AppDurations.backdrop,
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    layoutBuilder: (currentChild, previousChildren) => Stack(
+                      fit: StackFit.expand,
+                      children: [...previousChildren, ?currentChild],
+                    ),
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(
+                        scale: Tween<double>(
+                          begin: 1.03,
+                          end: 1.0,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: KeyedSubtree(
+                      key: ValueKey<String>('backdrop:${game.id}'),
+                      child: GameArtwork(game: game, backdrop: true),
+                    ),
+                  ),
                 ),
                 Positioned.fill(
                   child: DecoratedBox(
@@ -434,6 +504,25 @@ class _FeaturedGame extends StatelessWidget {
                           tokens.scrim.withValues(alpha: 0.35),
                         ],
                         stops: const [0, 0.5, 1],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 1.5,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            tokens.brickHighlight.withValues(alpha: 0.0),
+                            tokens.brickHighlight.withValues(alpha: 0.32),
+                            tokens.brickHighlight.withValues(alpha: 0.0),
+                          ],
+                        ),
                       ),
                     ),
                   ),

@@ -97,6 +97,12 @@ void main() {
     navigator.pop();
     await tester.pumpAndSettle();
 
+    await tester.tap(gamesDirectory);
+    await tester.pumpAndSettle();
+    expect(find.text('添加游戏目录'), findsOneWidget);
+    navigator.pop();
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('播放与时长'));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);

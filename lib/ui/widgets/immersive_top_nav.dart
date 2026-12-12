@@ -147,50 +147,59 @@ class _ImmersiveTopNavState extends State<ImmersiveTopNav> {
         },
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final width = math.min(
-              constraints.maxWidth - 40,
-              _searching ? 980.0 : 900.0,
-            );
+            final maxWidth = math.max(0.0, constraints.maxWidth);
+            final searchWidth = math.min(maxWidth, 980.0);
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AnimatedContainer(
-                  width: width,
-                  height: 64,
+                AnimatedSize(
                   duration: const Duration(milliseconds: 320),
                   curve: Curves.easeOutCubic,
-                  child: _GlassSurface(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 260),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) {
-                        return FadeTransition(
-                          opacity: animation,
-                          child: SizeTransition(
-                            sizeFactor: animation,
-                            axis: Axis.horizontal,
-                            alignment: Alignment.centerLeft,
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: _searching
-                          ? _SearchBar(
-                              key: const ValueKey('search'),
-                              controller: _searchController,
-                              focusNode: _searchFocusNode,
-                              onBack: _closeSearch,
-                              onSubmit: _submitSearch,
-                            )
-                          : _NavigationBar(
-                              key: const ValueKey('navigation'),
-                              selected: widget.selected,
-                              sections: widget.sections,
-                              onSearch: _openSearch,
-                              searchButtonFocus: _searchButtonFocus,
-                              onSelected: widget.onSelected,
-                            ),
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: _searching ? searchWidth : maxWidth,
+                    ),
+                    child: SizedBox(
+                      height: 64,
+                      width: _searching ? searchWidth : null,
+                      child: _GlassSurface(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 260),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, animation) {
+                            return FadeTransition(
+                              opacity: animation,
+                              child: SizeTransition(
+                                sizeFactor: animation,
+                                axis: Axis.horizontal,
+                                alignment: Alignment.centerLeft,
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: _searching
+                              ? SizedBox(
+                                  key: const ValueKey('search'),
+                                  width: searchWidth,
+                                  child: _SearchBar(
+                                    controller: _searchController,
+                                    focusNode: _searchFocusNode,
+                                    onBack: _closeSearch,
+                                    onSubmit: _submitSearch,
+                                  ),
+                                )
+                              : _NavigationBar(
+                                  key: const ValueKey('navigation'),
+                                  selected: widget.selected,
+                                  sections: widget.sections,
+                                  onSearch: _openSearch,
+                                  searchButtonFocus: _searchButtonFocus,
+                                  onSelected: widget.onSelected,
+                                ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -201,7 +210,7 @@ class _ImmersiveTopNavState extends State<ImmersiveTopNav> {
                           key: const ValueKey('results'),
                           padding: const EdgeInsets.only(top: AppSpacing.sm),
                           child: SizedBox(
-                            width: width,
+                            width: searchWidth,
                             child: _SearchResults(
                               results: widget.searchResults,
                               firstResultFocus: _firstResultFocus,
@@ -290,15 +299,15 @@ class _NavigationBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              width: 48,
-              child: SvgPicture.asset(AppAssets.brickStuds, height: 28),
+              width: 36,
+              child: SvgPicture.asset(AppAssets.brickStuds, height: 24),
             ),
             const _MovieHubWordmark(),
             const SizedBox(width: AppSpacing.sm),
@@ -329,8 +338,8 @@ class _NavigationBar extends StatelessWidget {
                 ),
               ),
             SizedBox(
-              width: 48,
-              child: SvgPicture.asset(AppAssets.brickStuds, height: 28),
+              width: 36,
+              child: SvgPicture.asset(AppAssets.brickStuds, height: 24),
             ),
           ],
         ),
@@ -565,7 +574,6 @@ String _sectionAsset(AppSection section) {
 
 class _SearchBar extends StatelessWidget {
   const _SearchBar({
-    super.key,
     required this.controller,
     required this.focusNode,
     required this.onBack,
@@ -671,34 +679,38 @@ class _SearchResults extends StatelessWidget {
           ),
         ],
       ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 390),
-        child: results.isEmpty
-            ? const Padding(
-                padding: EdgeInsets.all(AppSpacing.xl),
-                child: Center(child: Text('没有找到匹配内容')),
-              )
-            : ListView(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                shrinkWrap: true,
-                children: [
-                  for (final (index, result) in results.indexed)
-                    _SearchResultRow(
-                      result: result,
-                      focusNode: index == 0 ? firstResultFocus : null,
-                      onOpen: () => onOpen(result),
-                    ),
-                  if (results.any(
-                    (result) =>
-                        result is GameSearchResult &&
-                        result.game.metadata?.source == GameMetadataSource.rawg,
-                  ))
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: RawgAttribution(),
-                    ),
-                ],
-              ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 390),
+          child: results.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(AppSpacing.xl),
+                  child: Center(child: Text('没有找到匹配内容')),
+                )
+              : ListView(
+                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  shrinkWrap: true,
+                  children: [
+                    for (final (index, result) in results.indexed)
+                      _SearchResultRow(
+                        result: result,
+                        focusNode: index == 0 ? firstResultFocus : null,
+                        onOpen: () => onOpen(result),
+                      ),
+                    if (results.any(
+                      (result) =>
+                          result is GameSearchResult &&
+                          result.game.metadata?.source ==
+                              GameMetadataSource.rawg,
+                    ))
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: RawgAttribution(),
+                      ),
+                  ],
+                ),
+        ),
       ),
     );
   }

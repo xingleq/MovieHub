@@ -6,11 +6,12 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../system/platform_services.dart';
 import 'game_budget.dart';
+import 'game_directory.dart';
 import 'local_game.dart';
 
 class GamePreferences {
   const GamePreferences({
-    this.root = '',
+    this.directories = const [],
     this.roundMinutes = 30,
     this.dailyRounds = 1,
     this.restMinutes = 10,
@@ -21,7 +22,16 @@ class GamePreferences {
 
   factory GamePreferences.fromJson(Map<String, Object?> json) =>
       GamePreferences(
-        root: json['root'] as String? ?? '',
+        directories: List.unmodifiable(switch (json['directories']) {
+          final List values => [
+            for (final value in values.whereType<Map<String, Object?>>())
+              GameDirectory.fromJson(value),
+          ],
+          _ => [
+            if (json['root'] case final String root when root.isNotEmpty)
+              GameDirectory(id: GameDirectory.legacyId, path: root),
+          ],
+        }),
         roundMinutes: (json['roundMinutes'] as int? ?? 30).clamp(1, 600),
         dailyRounds: (json['dailyRounds'] as int? ?? 1).clamp(1, 99),
         restMinutes: (json['restMinutes'] as int? ?? 10).clamp(1, 600),
@@ -30,7 +40,7 @@ class GamePreferences {
         rawgApiKey: json['rawgApiKey'] as String? ?? '',
       );
 
-  final String root;
+  final List<GameDirectory> directories;
   final int roundMinutes;
   final int dailyRounds;
   final int restMinutes;
@@ -39,7 +49,7 @@ class GamePreferences {
   final String rawgApiKey;
 
   GamePreferences copyWith({
-    String? root,
+    List<GameDirectory>? directories,
     int? roundMinutes,
     int? dailyRounds,
     int? restMinutes,
@@ -47,7 +57,9 @@ class GamePreferences {
     bool? openGames,
     String? rawgApiKey,
   }) => GamePreferences(
-    root: root ?? this.root,
+    directories: directories == null
+        ? this.directories
+        : List.unmodifiable(directories),
     roundMinutes: roundMinutes ?? this.roundMinutes,
     dailyRounds: dailyRounds ?? this.dailyRounds,
     restMinutes: restMinutes ?? this.restMinutes,
@@ -57,7 +69,7 @@ class GamePreferences {
   );
 
   Map<String, Object?> toJson() => {
-    'root': root,
+    'directories': directories.map((directory) => directory.toJson()).toList(),
     'roundMinutes': roundMinutes,
     'dailyRounds': dailyRounds,
     'restMinutes': restMinutes,
@@ -189,9 +201,22 @@ class GameLibraryStore {
         expiresAt: now.add(
           Duration(milliseconds: remaining) + GameLease.saveWindow,
         ),
+        startedAt: now,
       );
       _saveValue('budget', budget.reserve(lease).toJson());
       return lease;
+    });
+  }
+
+  GameLease? pendingLease(DateTime now) => budgetAt(now).lease;
+
+  void settleOrphanLease(DateTime now) {
+    _transaction(() {
+      final current = _budget;
+      if (current.lease == null) {
+        return;
+      }
+      _saveValue('budget', current.settleOrphanLease(now).toJson());
     });
   }
 

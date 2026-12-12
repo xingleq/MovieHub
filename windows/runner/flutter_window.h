@@ -30,6 +30,7 @@ class FlutterWindow : public Win32Window {
                                                 WPARAM wparam,
                                                 LPARAM lparam) noexcept;
   bool ApplyPixelCursor(LPARAM const lparam) noexcept;
+  void PollGameProcess(HWND hwnd) noexcept;
 
   // The project to run.
   flutter::DartProject project_;

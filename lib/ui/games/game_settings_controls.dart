@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import '../../app/game_library_controller.dart';
+import '../../core/games/game_directory.dart';
 import '../../core/games/game_scanner.dart';
 import '../../core/games/local_game.dart';
 import '../../theme/app_tokens.dart';
@@ -25,36 +26,140 @@ class GameDirectoryControls extends StatelessWidget {
   final bool autofocus;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SettingsActionRow(
-        autofocus: autofocus,
-        icon: Icons.sports_esports_outlined,
-        title: '游戏目录',
-        detail: games.preferences.root.isEmpty
-            ? '尚未设置。每款游戏放在一个子目录。'
-            : games.preferences.root,
-        onPressed: games.playing || games.scanning
-            ? null
-            : () async {
-                final path = await pickLocalPath(
-                  context,
-                  title: '选择游戏目录',
-                  initialPath: games.preferences.root,
-                );
-                if (path != null && context.mounted) {
-                  await games.setRoot(path);
-                }
-              },
-      ),
-      if (games.unreadable)
-        const MessageBanner(
-          icon: Icons.warning_amber,
-          message: '有游戏目录无法读取。目录恢复后可以重新扫描。',
-        ),
-    ],
+  Widget build(BuildContext context) {
+    final directories = games.preferences.directories;
+    final unreadable = games.unreadableDirectoryIds.length;
+    return SettingsActionRow(
+      autofocus: autofocus,
+      icon: Icons.sports_esports_outlined,
+      title: '游戏目录',
+      detail: directories.isEmpty
+          ? '尚未添加，可添加多个文件夹'
+          : unreadable > 0
+          ? '${directories.length} 个目录 · $unreadable 个目录读取异常'
+          : '${directories.length} 个目录 · ${directories.first.path}',
+      onPressed: games.playing ? null : () => _manageDirectories(context),
+    );
+  }
+
+  Future<void> _manageDirectories(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (context) => ListenableBuilder(
+      listenable: games,
+      builder: (context, _) {
+        final directories = games.preferences.directories;
+        final canEdit = !games.playing && !games.scanning;
+        return AlertDialog(
+          title: const Text('游戏目录'),
+          scrollable: true,
+          content: SizedBox(
+            width: 540,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SettingsActionRow(
+                  autofocus: true,
+                  title: '添加游戏目录',
+                  detail: games.scanning ? '扫描中…' : '选择包含各游戏安装文件夹的上一级目录',
+                  icon: Icons.create_new_folder_outlined,
+                  onPressed: canEdit
+                      ? () => _pickDirectory(
+                          context,
+                          initialPath: directories.firstOrNull?.path,
+                        )
+                      : null,
+                ),
+                for (final directory in directories)
+                  SettingsActionRow(
+                    key: ValueKey(directory.id),
+                    title: p.basename(directory.path),
+                    detail: games.unreadableDirectoryIds.contains(directory.id)
+                        ? '${directory.path}\n读取异常，恢复访问后可重新扫描'
+                        : directory.path,
+                    icon: Icons.folder_outlined,
+                    onPressed: canEdit
+                        ? () => _editDirectory(context, directory)
+                        : null,
+                  ),
+                if (games.error case final String error)
+                  MessageBanner(
+                    icon: Icons.error_outline,
+                    message: error,
+                    onClose: games.clearError,
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('完成'),
+            ),
+          ],
+        );
+      },
+    ),
   );
+
+  Future<void> _pickDirectory(
+    BuildContext context, {
+    String? initialPath,
+    GameDirectory? directory,
+  }) async {
+    final path = await pickLocalPath(
+      context,
+      title: '选择游戏目录',
+      initialPath: initialPath,
+    );
+    if (path == null || !context.mounted) {
+      return;
+    }
+    if (directory == null) {
+      await games.addDirectory(path);
+    } else {
+      await games.moveDirectory(directory.id, path);
+    }
+  }
+
+  Future<void> _editDirectory(
+    BuildContext context,
+    GameDirectory directory,
+  ) async {
+    final move = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('管理游戏目录'),
+        content: Text(directory.path),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('更改位置'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('从游戏库移除'),
+          ),
+        ],
+      ),
+    );
+    if (move == null || !context.mounted) {
+      return;
+    }
+    if (move) {
+      await _pickDirectory(
+        context,
+        initialPath: directory.path,
+        directory: directory,
+      );
+    } else {
+      await games.removeDirectory(directory.id);
+    }
+  }
 }
 
 class GamePolicyControls extends StatelessWidget {
@@ -388,11 +493,7 @@ class GameSetupList extends StatelessWidget {
               key: ValueKey(game.id),
               autofocus: index == 0,
               title: game.title,
-              detail: game.visibleToFamily
-                  ? '已允许家庭游玩'
-                  : game.canLaunch
-                  ? '尚未允许家庭游玩'
-                  : '尚未确认启动程序',
+              detail: '${_launchStatus(game)}\n${game.installation.folder}',
               icon: Icons.sports_esports_outlined,
               onPressed: games.playing
                   ? null
@@ -407,6 +508,12 @@ class GameSetupList extends StatelessWidget {
       ),
     );
   }
+
+  static String _launchStatus(LocalGame game) => game.visibleToFamily
+      ? '已允许家庭游玩'
+      : game.canLaunch
+      ? '尚未允许家庭游玩'
+      : '尚未确认启动程序';
 
   Future<void> _manageGame(BuildContext context, String id) => showDialog<void>(
     context: context,

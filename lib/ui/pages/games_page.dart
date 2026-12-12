@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -221,119 +222,271 @@ class _FeaturedGame extends StatelessWidget {
           when platforms.isNotEmpty)
         platforms,
     ];
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: tokens.cardBorder, width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: tokens.hardShadow.withValues(alpha: 0.25),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.xl - 1.5),
-        child: Stack(
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth;
+        final wide = maxWidth >= 900;
+        final large = maxWidth >= 1400;
+        final heroHeight = large ? 360.0 : 320.0;
+        final coverHeight = large ? 264.0 : 228.0;
+        final coverWidth = coverHeight * 2 / 3;
+        final artworkWidth = wide
+            ? math.min(maxWidth, math.max(heroHeight * 16 / 9, maxWidth * 0.58))
+            : maxWidth;
+        final infoMaxWidth = wide
+            ? math.min(580.0, math.max(320.0, maxWidth * 0.44))
+            : 620.0;
+
+        final infoColumn = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Positioned.fill(child: GameArtwork(game: game, backdrop: true)),
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [
-                      tokens.scrim.withValues(alpha: 0.9),
-                      tokens.scrim.withValues(alpha: 0.62),
-                      tokens.scrim.withValues(alpha: 0.25),
-                    ],
-                    stops: const [0, 0.55, 1],
-                  ),
-                ),
+            Text(
+              game.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                fontSize: large ? 34 : 28,
+                height: 1.15,
+                color: tokens.brickHighlight,
+                shadows: [Shadow(color: tokens.scrim, blurRadius: 14)],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.xl),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 620),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      game.title,
-                      style: Theme.of(context).textTheme.headlineMedium
-                          ?.copyWith(
-                            color: tokens.brickHighlight,
-                            shadows: [
-                              Shadow(color: tokens.scrim, blurRadius: 12),
-                            ],
-                          ),
+            if (tags.isNotEmpty || game.record.favorite) ...[
+              const SizedBox(height: AppSpacing.md),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  for (final tag in tags) _FeaturedTag(label: tag),
+                  if (game.record.favorite)
+                    _FeaturedTag(
+                      label: '已收藏',
+                      icon: Icons.favorite_rounded,
+                      iconColor: tokens.brickRed,
                     ),
-                    if (tags.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        tags.join(' · '),
-                        style: TextStyle(
-                          color: tokens.brickHighlight.withValues(alpha: 0.82),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                    if (metadata case GameMetadata(:final description)
-                        when description.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        description,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: tokens.brickHighlight.withValues(alpha: 0.88),
-                          fontSize: 14,
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.lg),
-                    Wrap(
-                      spacing: AppSpacing.md,
-                      runSpacing: AppSpacing.sm,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (game.canLaunch)
-                          JellyButton(
-                            icon: Icons.play_arrow_rounded,
-                            label: '开始游戏',
-                            tone: JellyTone.sunny,
-                            onPressed: onPlay,
-                          ),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: Colors.black.withValues(
-                              alpha: 0.42,
-                            ),
-                            foregroundColor: tokens.brickHighlight,
-                            side: BorderSide(
-                              color: tokens.brickHighlight.withValues(
-                                alpha: 0.55,
-                              ),
-                              width: 1.5,
-                            ),
-                          ),
-                          onPressed: onDetails,
-                          icon: const Icon(Icons.info_outline, size: 20),
-                          label: const Text('游戏详情'),
-                        ),
-                      ],
-                    ),
-                  ],
+                ],
+              ),
+            ],
+            if (metadata case GameMetadata(:final description)
+                when description.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                description,
+                maxLines: wide ? 4 : 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: tokens.brickHighlight.withValues(alpha: 0.90),
+                  fontSize: large ? 15 : 14,
+                  height: 1.6,
+                  shadows: [Shadow(color: tokens.scrim, blurRadius: 8)],
                 ),
               ),
+            ],
+            const SizedBox(height: AppSpacing.xl),
+            Wrap(
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (game.canLaunch)
+                  JellyButton(
+                    icon: Icons.play_arrow_rounded,
+                    label: '开始游戏',
+                    tone: JellyTone.sunny,
+                    onPressed: onPlay,
+                  ),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: tokens.scrim.withValues(alpha: 0.52),
+                    foregroundColor: tokens.brickHighlight,
+                    side: BorderSide(
+                      color: tokens.brickHighlight.withValues(alpha: 0.55),
+                      width: 1.5,
+                    ),
+                  ),
+                  onPressed: onDetails,
+                  icon: const Icon(Icons.info_outline, size: 20),
+                  label: const Text('游戏详情'),
+                ),
+              ],
             ),
           ],
+        );
+
+        final content = wide
+            ? SizedBox(
+                height: heroHeight,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xxl,
+                    vertical: AppSpacing.xl,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: coverWidth,
+                        height: coverHeight,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
+                          border: Border.all(
+                            color: tokens.brickHighlight.withValues(alpha: 0.35),
+                            width: 2,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: tokens.scrim.withValues(alpha: 0.55),
+                              blurRadius: 20,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(AppRadius.lg - 2),
+                          child: GameArtwork(game: game, cacheWidth: 420),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xl),
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: infoMaxWidth),
+                          child: infoColumn,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 280),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: infoMaxWidth),
+                      child: infoColumn,
+                    ),
+                  ),
+                ),
+              );
+
+        return Container(
+          decoration: BoxDecoration(
+            color: tokens.scrim,
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+            border: Border.all(color: tokens.cardBorder, width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: tokens.hardShadow.withValues(alpha: 0.25),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.xl - 1.5),
+            child: Stack(
+              children: [
+                Positioned(
+                  top: 0,
+                  bottom: 0,
+                  right: 0,
+                  width: artworkWidth,
+                  child: GameArtwork(game: game, backdrop: true),
+                ),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: wide
+                            ? [
+                                tokens.scrim.withValues(alpha: 0.98),
+                                tokens.scrim.withValues(alpha: 0.92),
+                                tokens.scrim.withValues(alpha: 0.45),
+                                tokens.scrim.withValues(alpha: 0.08),
+                              ]
+                            : [
+                                tokens.scrim.withValues(alpha: 0.92),
+                                tokens.scrim.withValues(alpha: 0.72),
+                                tokens.scrim.withValues(alpha: 0.28),
+                              ],
+                        stops: wide
+                            ? const [0, 0.42, 0.66, 1]
+                            : const [0, 0.58, 1],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          tokens.scrim.withValues(alpha: 0.14),
+                          tokens.scrim.withValues(alpha: 0.0),
+                          tokens.scrim.withValues(alpha: 0.35),
+                        ],
+                        stops: const [0, 0.5, 1],
+                      ),
+                    ),
+                  ),
+                ),
+                content,
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _FeaturedTag extends StatelessWidget {
+  const _FeaturedTag({required this.label, this.icon, this.iconColor});
+
+  final String label;
+  final IconData? icon;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AppTokens.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.xs + 1,
+      ),
+      decoration: BoxDecoration(
+        color: tokens.scrim.withValues(alpha: 0.48),
+        borderRadius: const BorderRadius.all(Radius.circular(AppRadius.pill)),
+        border: Border.all(
+          color: tokens.brickHighlight.withValues(alpha: 0.45),
+          width: 1.5,
         ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon case final IconData iconData) ...[
+            Icon(iconData, size: 14, color: iconColor ?? tokens.brickHighlight),
+            const SizedBox(width: AppSpacing.xs),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              color: tokens.brickHighlight,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }

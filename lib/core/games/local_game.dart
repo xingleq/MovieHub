@@ -1,6 +1,7 @@
 class GameInstallation {
   const GameInstallation({
     required this.id,
+    required this.directoryId,
     required this.folder,
     required this.name,
     required this.executables,
@@ -10,6 +11,7 @@ class GameInstallation {
   });
 
   final String id;
+  final String directoryId;
   final String folder;
   final String name;
   final List<String> executables;

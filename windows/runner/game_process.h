@@ -17,6 +17,7 @@ class GameProcess {
 
   ~GameProcess();
   bool active() const { return job_ != nullptr; }
+  const std::string& id() const { return id_; }
   DWORD Start(std::string id, const std::string& executable,
               std::optional<int64_t> play_milliseconds,
               int64_t save_milliseconds,

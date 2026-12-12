@@ -307,37 +307,40 @@ class _LocalPathPickerState extends State<LocalPathPicker> {
                     borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(color: AppTokens.of(context).cardBorder),
                   ),
-                  child: _loading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _entries.isEmpty
-                      ? const Center(child: Text('这里没有符合条件的文件。'))
-                      : ListView.builder(
-                          key: ValueKey(_directory),
-                          padding: const EdgeInsets.all(AppSpacing.xs),
-                          itemCount: _entries.length,
-                          itemBuilder: (context, index) {
-                            final entry = _entries[index];
-                            return ListTile(
-                              autofocus: index == 0,
-                              leading: Icon(
-                                entry.directory
-                                    ? Icons.folder_outlined
-                                    : Icons.insert_drive_file_outlined,
-                                color: entry.directory
-                                    ? AppTokens.of(context).accent
-                                    : AppTokens.of(context).textSecondary,
-                              ),
-                              title: Text(
-                                entry.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              onTap: entry.directory
-                                  ? () => unawaited(_open(entry.path))
-                                  : () => Navigator.pop(context, entry.path),
-                            );
-                          },
-                        ),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: _loading
+                        ? const Center(child: CircularProgressIndicator())
+                        : _entries.isEmpty
+                        ? const Center(child: Text('这里没有符合条件的文件。'))
+                        : ListView.builder(
+                            key: ValueKey(_directory),
+                            padding: const EdgeInsets.all(AppSpacing.xs),
+                            itemCount: _entries.length,
+                            itemBuilder: (context, index) {
+                              final entry = _entries[index];
+                              return ListTile(
+                                autofocus: index == 0,
+                                leading: Icon(
+                                  entry.directory
+                                      ? Icons.folder_outlined
+                                      : Icons.insert_drive_file_outlined,
+                                  color: entry.directory
+                                      ? AppTokens.of(context).accent
+                                      : AppTokens.of(context).textSecondary,
+                                ),
+                                title: Text(
+                                  entry.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                onTap: entry.directory
+                                    ? () => unawaited(_open(entry.path))
+                                    : () => Navigator.pop(context, entry.path),
+                              );
+                            },
+                          ),
+                  ),
                 ),
               ),
           ],

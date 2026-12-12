@@ -6,6 +6,7 @@ class GameLease {
     required this.playMilliseconds,
     required this.restMinutes,
     required this.expiresAt,
+    this.startedAt,
   });
 
   factory GameLease.fromJson(Map<String, Object?> json) => GameLease(
@@ -13,6 +14,7 @@ class GameLease {
     playMilliseconds: json['playMilliseconds'] as int,
     restMinutes: json['restMinutes'] as int,
     expiresAt: DateTime.parse(json['expiresAt'] as String),
+    startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
   );
 
   static const saveWindow = Duration(minutes: 1);
@@ -20,12 +22,19 @@ class GameLease {
   final int playMilliseconds;
   final int restMinutes;
   final DateTime expiresAt;
+  final DateTime? startedAt;
+
+  DateTime get effectiveStartedAt =>
+      startedAt ??
+      expiresAt.subtract(Duration(milliseconds: playMilliseconds) + saveWindow);
 
   Map<String, Object?> toJson() => {
     'id': id,
     'playMilliseconds': playMilliseconds,
     'restMinutes': restMinutes,
     'expiresAt': expiresAt.toIso8601String(),
+    if (startedAt case final DateTime started)
+      'startedAt': started.toIso8601String(),
   };
 }
 
@@ -109,6 +118,24 @@ class GameBudget {
           ? now.add(Duration(minutes: current.restMinutes))
           : restUntil,
     );
+  }
+
+  /// Settles a persisted lease once the host confirms its game process is no
+  /// longer running (e.g. forced kill or app restart).
+  GameBudget settleOrphanLease(DateTime now) {
+    final budget = at(now);
+    final current = budget.lease;
+    if (current == null) {
+      return budget;
+    }
+    final startedAt = current.effectiveStartedAt;
+    final elapsed = now.isBefore(startedAt)
+        ? current.playMilliseconds
+        : now
+              .difference(startedAt)
+              .inMilliseconds
+              .clamp(0, current.playMilliseconds);
+    return budget.finish(current, elapsed, now).at(now);
   }
 
   Map<String, Object?> toJson() => {

@@ -143,6 +143,7 @@ class GameCountdownColors {
 abstract interface class GameLauncher {
   Stream<GameExit> get exits;
   Future<bool> activate();
+  Future<String?> activeLaunchId();
 
   /// A null [playMilliseconds] monitors the process without a time limit.
   Future<void> launch({
@@ -258,6 +259,9 @@ class UnsupportedGameLauncher implements GameLauncher {
 
   @override
   Future<bool> activate() async => false;
+
+  @override
+  Future<String?> activeLaunchId() async => null;
 
   @override
   Future<void> launch({

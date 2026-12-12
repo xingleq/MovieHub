@@ -259,41 +259,34 @@ class _GamepadKeyboardState extends State<GamepadKeyboard> {
                 _candidates(),
                 const SizedBox(height: AppSpacing.sm),
               ],
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final width = (constraints.maxWidth - 9 * AppSpacing.xs) / 10;
-                  return Column(
-                    children: [
-                      for (final (row, letters) in rows.indexed)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                          child: Wrap(
-                            alignment: WrapAlignment.center,
-                            spacing: AppSpacing.xs,
-                            runSpacing: AppSpacing.xs,
-                            children: [
-                              for (final (column, rune) in letters.runes.indexed)
-                                SizedBox(
-                                  width: width,
-                                  child: OutlinedButton(
-                                    autofocus: row == 0 && column == 0,
-                                    style: OutlinedButton.styleFrom(
-                                      backgroundColor: tokens.surfaceVariant,
-                                      foregroundColor: tokens.textPrimary,
-                                      minimumSize: const Size(0, 42),
-                                      padding: EdgeInsets.zero,
-                                    ),
-                                    onPressed: () =>
-                                        _press(String.fromCharCode(rune)),
-                                    child: Text(String.fromCharCode(rune)),
-                                  ),
+              Column(
+                children: [
+                  for (final (row, letters) in rows.indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: Row(
+                        children: [
+                          for (final (column, rune) in letters.runes.indexed) ...[
+                            if (column > 0) const SizedBox(width: AppSpacing.xs),
+                            Expanded(
+                              child: OutlinedButton(
+                                autofocus: row == 0 && column == 0,
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: tokens.surfaceVariant,
+                                  foregroundColor: tokens.textPrimary,
+                                  minimumSize: const Size(0, 42),
+                                  padding: EdgeInsets.zero,
                                 ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  );
-                },
+                                onPressed: () =>
+                                    _press(String.fromCharCode(rune)),
+                                child: Text(String.fromCharCode(rune)),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: AppSpacing.xs),
               Wrap(

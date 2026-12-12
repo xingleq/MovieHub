@@ -98,6 +98,7 @@ class GameCard extends StatelessWidget {
         },
         child: FocusScale(
           autofocus: autofocus,
+          focusOnHover: true,
           onActivate: onPlay,
           onHighlightChanged: (highlighted) {
             if (highlighted) {

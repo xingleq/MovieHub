@@ -14,6 +14,7 @@ import 'package:moviehub/ui/widgets/immersive_top_nav.dart';
 void main() {
   const installation = GameInstallation(
     id: 'mario',
+    directoryId: '',
     folder: 'D:/Games/马力欧',
     name: '马力欧',
     executables: ['Mario.exe'],
@@ -192,5 +193,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('首页'), findsOneWidget);
     expect(query, '');
+  });
+
+  testWidgets('顶部导航栏按栏目数量动态伸缩，宽屏下完整展示全部栏目含设置', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    AppSection? selected;
+
+    Widget buildNav(List<AppSection> sections) => MaterialApp(
+      theme: buildDarkTheme(),
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ImmersiveTopNav(
+            selected: AppSection.home,
+            sections: sections,
+            onSelected: (section) => selected = section,
+            searchResults: const [],
+            onSearch: (_) {},
+            onOpenResult: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(buildNav(AppSection.values));
+    await tester.pumpAndSettle();
+
+    final fullNavRect = tester.getRect(find.byType(ImmersiveTopNav));
+    final settingsRect = tester.getRect(find.text('设置'));
+    expect(settingsRect.right, lessThanOrEqualTo(fullNavRect.right));
+    await tester.tap(find.text('设置'));
+    expect(selected, AppSection.settings);
+
+    await tester.pumpWidget(
+      buildNav(const [AppSection.home, AppSection.movies, AppSection.settings]),
+    );
+    await tester.pumpAndSettle();
+
+    final compactNavRect = tester.getRect(find.byType(ImmersiveTopNav));
+    expect(compactNavRect.width, lessThan(fullNavRect.width));
   });
 }

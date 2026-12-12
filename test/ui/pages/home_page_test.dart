@@ -41,6 +41,7 @@ void main() {
     final movie = _mediaItem().copyWith(lastPlayedAt: old);
     const installation = GameInstallation(
       id: 'mario',
+      directoryId: '',
       folder: 'D:/Games/Mario',
       name: '马里奥',
       executables: ['Mario.exe'],
@@ -171,6 +172,81 @@ void main() {
 
     expect(_assetImage(AppAssets.defaultBackdrop), findsOneWidget);
     expect(find.text('欢迎来到 MovieHub'), findsOneWidget);
+  });
+
+  testWidgets('鼠标移到其他游戏卡片时同步转移焦点，不会保留第一张卡片的选中框', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final settings = SettingsController();
+    final library = LibraryController(
+      settings: settings,
+      store: _MemoryLibraryStore(
+        const MediaLibrarySnapshot(roots: [], items: []),
+      ),
+    );
+    addTearDown(() {
+      library.dispose();
+      settings.dispose();
+    });
+    await library.load();
+
+    const firstGame = LocalGame(
+      GameInstallation(
+        id: 'odyssey',
+        directoryId: '',
+        folder: 'D:/Games/Odyssey',
+        name: '超级马力欧 奥德赛',
+        executables: ['Odyssey.exe'],
+      ),
+      GameRecord(executable: 'Odyssey.exe', familyAllowed: true),
+    );
+    const secondGame = LocalGame(
+      GameInstallation(
+        id: 'kart',
+        directoryId: '',
+        folder: 'D:/Games/Kart',
+        name: '马力欧卡丁车8 豪华版',
+        executables: ['Kart.exe'],
+      ),
+      GameRecord(executable: 'Kart.exe', familyAllowed: true),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildDarkTheme(),
+        home: LibraryScope(
+          controller: library,
+          child: HomePage(
+            onOpenItem: (_) {},
+            onPlayItem: (_) {},
+            onGoToSettings: () {},
+            games: const [firstGame, secondGame],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final firstCard = find.byKey(const ValueKey<Object>('odyssey'));
+    final secondCard = find.byKey(const ValueKey<Object>('kart'));
+    final firstTitle = find.descendant(
+      of: firstCard,
+      matching: find.text('超级马力欧 奥德赛'),
+    );
+    final secondTitle = find.descendant(
+      of: secondCard,
+      matching: find.text('马力欧卡丁车8 豪华版'),
+    );
+    expect(Focus.of(tester.element(firstTitle)).hasFocus, isTrue);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(secondCard));
+    await tester.pumpAndSettle();
+
+    expect(Focus.of(tester.element(firstTitle)).hasFocus, isFalse);
+    expect(Focus.of(tester.element(secondTitle)).hasFocus, isTrue);
   });
 }
 

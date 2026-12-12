@@ -3,8 +3,10 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 
 import '../core/games/game_budget.dart';
+import '../core/games/game_directory.dart';
 import '../core/games/game_library_store.dart';
 import '../core/games/game_scanner.dart';
 import '../core/games/local_game.dart';
@@ -36,7 +38,7 @@ class GameLibraryController extends ChangeNotifier {
   var _installations = <GameInstallation>[];
   var _games = <LocalGame>[];
   var _scanning = false;
-  var _unreadable = false;
+  var _unreadableDirectoryIds = <String>{};
   var _starting = false;
   var _disposed = false;
   String? _activeLaunch;
@@ -50,7 +52,7 @@ class GameLibraryController extends ChangeNotifier {
   List<LocalGame> get visibleGames =>
       _games.where((game) => game.visibleToFamily).toList();
   bool get scanning => _scanning;
-  bool get unreadable => _unreadable;
+  Set<String> get unreadableDirectoryIds => _unreadableDirectoryIds;
   bool get playing => _starting || _activeLaunch != null;
   LocalGame? get activeGame => _activeGame;
   String? get error => _error;
@@ -69,6 +71,7 @@ class GameLibraryController extends ChangeNotifier {
   Future<void> load() async {
     try {
       _preferences = _store.loadPreferences();
+      await syncActiveSession();
       await rescan();
     } catch (error) {
       _error = '读取游戏库失败：${_describe(error)}';
@@ -76,30 +79,127 @@ class GameLibraryController extends ChangeNotifier {
     }
   }
 
-  Future<void> setRoot(String path) async {
+  Future<void> syncActiveSession() async {
+    if (_disposed || _starting) {
+      return;
+    }
+    final activeId = await _safeActiveLaunchId();
+    if (_disposed || _starting) {
+      return;
+    }
+    var changed = false;
+    final now = _now();
+    if (_activeLaunch != null && activeId != _activeLaunch) {
+      final lease = _lease;
+      _activeLaunch = null;
+      _activeGame = null;
+      _lease = null;
+      changed = true;
+      if (lease != null) {
+        try {
+          _store.settleOrphanLease(now);
+        } catch (error) {
+          _error = '保存游戏时长失败：${_describe(error)}';
+        }
+      }
+    } else if (_activeLaunch == null) {
+      final pending = _store.pendingLease(now);
+      if (pending != null && activeId != pending.id) {
+        try {
+          _store.settleOrphanLease(now);
+        } catch (error) {
+          _error = '保存游戏时长失败：${_describe(error)}';
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      notifyListeners();
+    }
+  }
+
+  Future<String?> _safeActiveLaunchId() async {
+    try {
+      return await _launcher.activeLaunchId();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> addDirectory(String path) => _saveDirectory(path);
+
+  Future<void> moveDirectory(String id, String path) =>
+      _saveDirectory(path, id: id);
+
+  Future<void> _saveDirectory(String path, {String? id}) async {
+    if (_disposed || playing || _scanning || path.trim().isEmpty) {
+      return;
+    }
+    final directories = _preferences.directories;
+    final index = directories.indexWhere((directory) => directory.id == id);
+    if (id != null && index == -1) {
+      return;
+    }
+    final absolute = p.normalize(p.absolute(path.trim()));
+    if (directories.any(
+      (directory) => directory.id != id && p.equals(directory.path, absolute),
+    )) {
+      _error = '保存游戏目录失败：该目录已添加。';
+      notifyListeners();
+      return;
+    }
+    if (index != -1 && p.equals(directories[index].path, absolute)) {
+      return;
+    }
+    final directory = GameDirectory(
+      id:
+          id ??
+          '${_now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 31)}',
+      path: absolute,
+    );
+    final updated = [...directories];
+    if (index == -1) {
+      updated.add(directory);
+    } else {
+      updated[index] = directory;
+    }
+    await _setDirectories(updated);
+  }
+
+  Future<void> removeDirectory(String id) async {
     if (_disposed || playing || _scanning) {
       return;
     }
-    savePreferences(_preferences.copyWith(root: path));
-    if (_preferences.root == path) {
-      _installations = [];
-      _games = [];
+    final remaining = _preferences.directories
+        .where((directory) => directory.id != id)
+        .toList();
+    if (remaining.length != _preferences.directories.length) {
+      await _setDirectories(remaining);
+    }
+  }
+
+  Future<void> _setDirectories(List<GameDirectory> directories) async {
+    final updated = _preferences.copyWith(directories: directories);
+    savePreferences(updated);
+    if (identical(_preferences, updated)) {
       await rescan();
     }
   }
 
   Future<void> rescan() async {
-    if (_scanning || playing) {
+    if (_disposed || _scanning || playing) {
       return;
     }
     _scanning = true;
     _error = null;
     notifyListeners();
     try {
-      final result = await _scanner.scan(_preferences.root);
+      final result = await _scanner.scan(_preferences.directories);
       if (!_disposed) {
         _installations = result.games;
-        _unreadable = result.unreadable;
+        _unreadableDirectoryIds = Set.unmodifiable(
+          result.unreadableDirectoryIds,
+        );
         _refreshGames();
       }
     } catch (error) {
@@ -263,8 +363,19 @@ class GameLibraryController extends ChangeNotifier {
     LocalGame requested, {
     GameCountdownColors? colors,
   }) async {
-    if (playing || _scanning) {
+    if (_disposed || _starting || _scanning) {
       return false;
+    }
+    if (_activeLaunch != null) {
+      await syncActiveSession();
+      if (_disposed || _starting || _scanning) {
+        return false;
+      }
+      if (_activeLaunch != null) {
+        _error = '启动游戏失败：请先退出正在运行的游戏。';
+        notifyListeners();
+        return false;
+      }
     }
     final game = _games.where((game) => game.id == requested.id).firstOrNull;
     if (game == null || !game.visibleToFamily) {
@@ -279,14 +390,27 @@ class GameLibraryController extends ChangeNotifier {
 
     GameLease? lease;
     try {
-      final executable = await _scanner.checkedExecutable(
-        game,
-        _preferences.root,
-      );
+      final directory = _preferences.directories
+          .where((directory) => directory.id == game.installation.directoryId)
+          .firstOrNull;
+      if (directory == null) {
+        throw const FormatException('这款游戏的目录已移除。');
+      }
+      final executable = await _scanner.checkedExecutable(game, directory);
       if (_disposed) {
         return false;
       }
       final now = _now();
+      if (!_preferences.unlimitedPlay && _store.pendingLease(now) != null) {
+        final activeId = await _safeActiveLaunchId();
+        if (_disposed) {
+          return false;
+        }
+        final pending = _store.pendingLease(now);
+        if (pending != null && activeId != pending.id) {
+          _store.settleOrphanLease(now);
+        }
+      }
       final id =
           '${now.microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 31)}';
       if (!_preferences.unlimitedPlay) {

@@ -4,13 +4,14 @@ import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
+import 'game_directory.dart';
 import 'local_game.dart';
 
 class GameListing {
-  const GameListing(this.games, {this.unreadable = false});
+  const GameListing(this.games, {this.unreadableDirectoryIds = const {}});
 
   final List<GameInstallation> games;
-  final bool unreadable;
+  final Set<String> unreadableDirectoryIds;
 }
 
 class GameScanner {
@@ -19,36 +20,56 @@ class GameScanner {
   static const localMetadataFileName = 'game.json';
   static const imageExtensions = {'.jpg', '.jpeg', '.png', '.webp'};
 
-  Future<GameListing> scan(String root) => Isolate.run(() => scanSync(root));
+  Future<GameListing> scan(List<GameDirectory> directories) =>
+      Isolate.run(() => _scanSync(directories));
 
-  static GameListing scanSync(String root) {
-    if (root.isEmpty) {
-      return const GameListing([]);
-    }
-
-    final games = <GameInstallation>[];
-    var unreadable = false;
-    try {
-      final directory = Directory(p.normalize(p.absolute(root)));
-      for (final folder
-          in directory.listSync(followLinks: false).whereType<Directory>()) {
-        try {
-          final game = _scanFolder(folder);
-          if (game != null) {
-            games.add(game);
-          }
-        } on FileSystemException {
-          unreadable = true;
-        }
+  static GameListing _scanSync(List<GameDirectory> directories) {
+    final unreadable = <String>{};
+    final resolved = <String, (GameDirectory, Directory)>{};
+    for (final directory in directories) {
+      try {
+        final path = Directory(directory.path).resolveSymbolicLinksSync();
+        resolved.putIfAbsent(
+          p.canonicalize(path),
+          () => (directory, Directory(path)),
+        );
+      } on FileSystemException {
+        unreadable.add(directory.id);
       }
-    } on FileSystemException {
-      unreadable = true;
     }
-    games.sort((a, b) => a.id.compareTo(b.id));
-    return GameListing(games, unreadable: unreadable);
+    final games = <GameInstallation>[];
+    for (final (source, directory) in resolved.values) {
+      try {
+        for (final folder
+            in directory.listSync(followLinks: false).whereType<Directory>()) {
+          // A separately configured nested library owns its whole subtree.
+          final folderKey = p.canonicalize(folder.path);
+          if (resolved.keys.any(
+            (root) => root == folderKey || p.isWithin(folderKey, root),
+          )) {
+            continue;
+          }
+          try {
+            final game = _scanFolder(folder, source.id);
+            if (game != null) {
+              games.add(game);
+            }
+          } on FileSystemException {
+            unreadable.add(source.id);
+          }
+        }
+      } on FileSystemException {
+        unreadable.add(source.id);
+      }
+    }
+    games.sort((a, b) {
+      final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return byName != 0 ? byName : a.id.compareTo(b.id);
+    });
+    return GameListing(games, unreadableDirectoryIds: unreadable);
   }
 
-  static GameInstallation? _scanFolder(Directory folder) {
+  static GameInstallation? _scanFolder(Directory folder, String directoryId) {
     final executables = <String>[];
     final art = <String, String>{};
     File? metadataFile;
@@ -85,13 +106,16 @@ class GameScanner {
     });
     final name = p.basename(folder.path);
     return GameInstallation(
-      id: name.toLowerCase(),
+      id: GameDirectory.gameId(directoryId, name),
+      directoryId: directoryId,
       folder: folder.path,
       name: name,
       executables: List.unmodifiable(executables),
       cover: art['cover'] ?? art['poster'],
       backdrop: art['background'] ?? art['backdrop'],
-      metadata: metadataFile == null ? null : _readLocalMetadata(metadataFile, name),
+      metadata: metadataFile == null
+          ? null
+          : _readLocalMetadata(metadataFile, name),
     );
   }
 
@@ -193,7 +217,7 @@ class GameScanner {
       '${const JsonEncoder.withIndent('  ').convert(payload)}\n',
     );
 
-    return _scanFolder(folder) ?? installation;
+    return _scanFolder(folder, installation.directoryId) ?? installation;
   }
 
   static Future<void> _installRootImage({
@@ -249,18 +273,19 @@ class GameScanner {
     }
   }
 
-  Future<String> checkedExecutable(LocalGame game, String root) async {
+  Future<String> checkedExecutable(LocalGame game, GameDirectory root) async {
     if (!game.canLaunch) {
       throw const FormatException('请先在游戏管理中确认启动程序。');
     }
-    final library = await Directory(root).resolveSymbolicLinks();
+    final library = await Directory(root.path).resolveSymbolicLinks();
     final folder = await Directory(
       game.installation.folder,
     ).resolveSymbolicLinks();
     final executable = await File(
       p.join(folder, game.record.executable!),
     ).resolveSymbolicLinks();
-    if (!_isWithin(library, folder) ||
+    if (game.installation.directoryId != root.id ||
+        !_isWithin(library, folder) ||
         !_isWithin(folder, executable) ||
         p.extension(executable).toLowerCase() != '.exe' ||
         !await File(executable).exists()) {

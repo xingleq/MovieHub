@@ -29,6 +29,7 @@ class FocusScale extends StatefulWidget {
     this.focusScale = 1.08,
     this.hoverScale = 1.03,
     this.autofocus = false,
+    this.focusOnHover = false,
   });
 
   final Widget Function(BuildContext context, FocusScaleStatus status) builder;
@@ -38,6 +39,7 @@ class FocusScale extends StatefulWidget {
   final double focusScale;
   final double hoverScale;
   final bool autofocus;
+  final bool focusOnHover;
 
   @override
   State<FocusScale> createState() => _FocusScaleState();
@@ -48,6 +50,7 @@ class _FocusScaleState extends State<FocusScale> {
   var _hovered = false;
   var _focused = false;
   var _pressed = false;
+  var _suppressNextScroll = false;
 
   @override
   void initState() {
@@ -57,12 +60,14 @@ class _FocusScaleState extends State<FocusScale> {
 
   void _handleFocus() {
     final focused = _focusNode.hasFocus;
+    final suppressScroll = _suppressNextScroll;
+    _suppressNextScroll = false;
     if (_focused == focused) {
       return;
     }
     final wasHighlighted = _hovered || _focused;
     setState(() => _focused = focused);
-    if (focused) {
+    if (focused && !suppressScroll) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           Scrollable.ensureVisible(
@@ -75,6 +80,24 @@ class _FocusScaleState extends State<FocusScale> {
       });
     }
     _notifyHighlight(wasHighlighted);
+  }
+
+  void _requestFocusWithoutScroll() {
+    if (_focused || !_focusNode.canRequestFocus) {
+      return;
+    }
+    if (ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final primaryContext = FocusManager.instance.primaryFocus?.context;
+    if (primaryContext != null &&
+        (primaryContext.widget is EditableText ||
+            primaryContext.findAncestorWidgetOfExactType<EditableText>() !=
+                null)) {
+      return;
+    }
+    _suppressNextScroll = true;
+    _focusNode.requestFocus();
   }
 
   void _setHovered(bool value) {
@@ -136,7 +159,17 @@ class _FocusScaleState extends State<FocusScale> {
         ),
       },
       child: MouseRegion(
-        onEnter: (_) => _setHovered(true),
+        onEnter: (event) {
+          _setHovered(true);
+          if (widget.focusOnHover && event.delta != Offset.zero) {
+            _requestFocusWithoutScroll();
+          }
+        },
+        onHover: (event) {
+          if (widget.focusOnHover && event.delta != Offset.zero) {
+            _requestFocusWithoutScroll();
+          }
+        },
         onExit: (_) {
           _setHovered(false);
           if (_pressed) {
@@ -147,7 +180,12 @@ class _FocusScaleState extends State<FocusScale> {
           behavior: HitTestBehavior.opaque,
           onTapDown: widget.onActivate == null
               ? null
-              : (_) => setState(() => _pressed = true),
+              : (_) {
+                  if (widget.focusOnHover) {
+                    _requestFocusWithoutScroll();
+                  }
+                  setState(() => _pressed = true);
+                },
           onTapCancel: widget.onActivate == null
               ? null
               : () => setState(() => _pressed = false),

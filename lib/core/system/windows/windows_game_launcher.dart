@@ -20,6 +20,10 @@ class WindowsGameLauncher implements GameLauncher {
       await _channel.invokeMethod<bool>('activate') ?? false;
 
   @override
+  Future<String?> activeLaunchId() =>
+      _channel.invokeMethod<String>('activeLaunchId');
+
+  @override
   Future<void> launch({
     required String id,
     required String executable,

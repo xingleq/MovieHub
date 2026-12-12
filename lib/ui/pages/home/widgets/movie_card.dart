@@ -57,6 +57,7 @@ class _MovieCardState extends State<MovieCard> {
         },
         child: FocusScale(
           autofocus: widget.autofocus,
+          focusOnHover: true,
           onActivate: widget.onOpenDetails,
           onHighlightChanged: (highlighted) {
             if (highlighted) {

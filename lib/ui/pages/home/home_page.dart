@@ -578,9 +578,10 @@ class _EmptyHome extends StatelessWidget {
         const BackdropPlaceholder(),
         ColoredBox(color: tokens.background.withValues(alpha: 0.55)),
         Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Container(
+          child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Container(
               margin: const EdgeInsets.all(AppSpacing.xl),
               padding: const EdgeInsets.all(AppSpacing.xxl),
               decoration: BoxDecoration(
@@ -641,6 +642,7 @@ class _EmptyHome extends StatelessWidget {
               ),
             ),
           ),
+        ),
         ),
       ],
     );

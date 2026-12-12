@@ -413,6 +413,7 @@ ThemeData _buildTheme(AppTokens tokens, Brightness brightness) {
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: tokens.surface.withValues(alpha: 0.94),
       selectedColor: tokens.accent,
+      secondarySelectedColor: tokens.accent,
       disabledColor: tokens.surfaceVariant.withValues(alpha: 0.5),
       checkmarkColor: Colors.white,
       side: WidgetStateBorderSide.resolveWith((states) {
@@ -427,15 +428,18 @@ ThemeData _buildTheme(AppTokens tokens, Brightness brightness) {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.all(Radius.circular(AppRadius.md)),
       ),
-      labelStyle: WidgetStateTextStyle.resolveWith((states) {
-        final selected = states.contains(WidgetState.selected);
-        return TextStyle(
-          fontFamily: AppFonts.pixelChinese,
-          fontWeight: FontWeight.w700,
-          fontSize: 14,
-          color: selected ? Colors.white : tokens.textPrimary,
-        );
-      }),
+      labelStyle: TextStyle(
+        fontFamily: AppFonts.pixelChinese,
+        fontWeight: FontWeight.w700,
+        fontSize: 14,
+        color: tokens.textPrimary,
+      ),
+      secondaryLabelStyle: const TextStyle(
+        fontFamily: AppFonts.pixelChinese,
+        fontWeight: FontWeight.w700,
+        fontSize: 14,
+        color: Colors.white,
+      ),
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
         vertical: AppSpacing.sm,

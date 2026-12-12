@@ -136,9 +136,11 @@ std::optional<GameProcess::Exit> GameProcess::Poll(HWND owner) {
   }
   const auto now = GetTickCount64();
   JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
-  if (QueryInformationJobObject(job_, JobObjectBasicAccountingInformation,
-                                &accounting, sizeof(accounting), nullptr) &&
-      accounting.ActiveProcesses == 0) {
+  const bool queried =
+      QueryInformationJobObject(job_, JobObjectBasicAccountingInformation,
+                                &accounting, sizeof(accounting), nullptr) !=
+      FALSE;
+  if (!queried || accounting.ActiveProcesses == 0) {
     Exit exit{id_, static_cast<int64_t>(now - started_), forced_};
     const bool restore = was_foreground_;
     Close();

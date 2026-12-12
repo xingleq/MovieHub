@@ -82,7 +82,22 @@ void main() {
     );
     await tester.tap(find.text('测试输入'));
     await tester.pumpAndSettle();
-    for (final label in ['拼音', 'm', 'a', '马', '完成']) {
+    for (final label in ['拼音', 'm', 'a']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    final candidate = find.text('马');
+    for (
+      var attempt = 0;
+      attempt < 20 && candidate.evaluate().isEmpty;
+      attempt++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pumpAndSettle();
+    }
+    for (final label in ['马', '完成']) {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
     }

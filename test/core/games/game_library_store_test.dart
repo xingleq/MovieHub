@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moviehub/core/games/game_directory.dart';
 import 'package:moviehub/core/games/game_library_store.dart';
 import 'package:moviehub/core/games/game_scanner.dart';
 import 'package:moviehub/core/games/local_game.dart';
@@ -32,7 +33,8 @@ void main() {
     store.savePreferences(old);
     final loaded = store.loadPreferences();
     expect(loaded.rawgApiKey, 'example-key');
-    expect(loaded.root, 'games');
+    expect(loaded.directories.single.path, 'games');
+    expect(loaded.directories.single.id, GameDirectory.legacyId);
     expect(loaded.unlimitedPlay, isTrue);
     for (final key in [
       'igdbClientId',
@@ -64,7 +66,8 @@ void main() {
     await File(p.join(oldRoot.path, '游戏甲', 'uninstall.exe')).create();
     await File(p.join(oldRoot.path, '忽略.exe')).create();
     const scanner = GameScanner();
-    final game = (await scanner.scan(oldRoot.path)).games.single;
+    final oldDirectory = GameDirectory(id: 'test-library', path: oldRoot.path);
+    final game = (await scanner.scan([oldDirectory])).games.single;
     expect(game.executables.length, 2);
     final executable = p.join('Bin', '启动.EXE');
     store.setExecutable(game.id, executable);
@@ -72,11 +75,12 @@ void main() {
     store.recordLaunch(game.id, DateTime(2026, 12, 3));
 
     final newRoot = await oldRoot.rename(p.join(directory.path, 'new'));
-    final moved = (await scanner.scan(newRoot.path)).games.single;
+    final newDirectory = GameDirectory(id: oldDirectory.id, path: newRoot.path);
+    final moved = (await scanner.scan([newDirectory])).games.single;
     final entry = LocalGame(moved, store.loadRecords()[moved.id]!);
     expect(entry.visibleToFamily, isTrue);
     expect(
-      await scanner.checkedExecutable(entry, newRoot.path),
+      await scanner.checkedExecutable(entry, newDirectory),
       endsWith(executable),
     );
     expect(entry.record.lastPlayedAt, DateTime(2026, 12, 3));
@@ -144,7 +148,8 @@ void main() {
     await externalBg.writeAsBytes([4, 5, 6]);
 
     const scanner = GameScanner();
-    final initial = (await scanner.scan(root.path)).games.single;
+    final source = GameDirectory(id: 'test-library', path: root.path);
+    final initial = (await scanner.scan([source])).games.single;
     final updated = await scanner.saveLocalMetadata(
       installation: initial,
       title: '超级马力欧 奥德赛',
@@ -156,6 +161,7 @@ void main() {
     );
 
     expect(updated.cover, endsWith('cover.png'));
+    expect(updated.id, initial.id);
     expect(updated.backdrop, endsWith('background.webp'));
     expect(updated.metadata?.source, GameMetadataSource.local);
     expect(updated.metadata?.title, '超级马力欧 奥德赛');
@@ -163,7 +169,7 @@ void main() {
     expect(updated.metadata?.platforms, 'Nintendo Switch');
     expect(updated.metadata?.description, '3D 箱庭动作冒险游戏。');
 
-    final rescanned = (await scanner.scan(root.path)).games.single;
+    final rescanned = (await scanner.scan([source])).games.single;
     final withRemote = LocalGame(
       rescanned,
       const GameRecord(

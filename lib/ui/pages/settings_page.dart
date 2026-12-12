@@ -450,7 +450,7 @@ class _LibraryTab extends StatelessWidget {
                 icon: Icons.sync,
                 detail: games.scanning ? '扫描中…' : '${games.games.length} 款游戏',
                 onPressed:
-                    games.preferences.root.isEmpty ||
+                    games.preferences.directories.isEmpty ||
                         games.scanning ||
                         games.playing
                     ? null

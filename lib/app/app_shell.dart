@@ -168,6 +168,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_settings.refreshScreenTimeState());
+      unawaited(_games.syncActiveSession());
     }
   }
 
@@ -500,7 +501,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   }
 
   void _playGame(LocalGame game, {FocusNode? preferred}) {
-    if (_games.playing || _playerItem != null) {
+    if (_playerItem != null) {
       return;
     }
     _focusBeforeGame = preferred ?? FocusManager.instance.primaryFocus;
@@ -1096,7 +1097,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         },
         games: _games.visibleGames,
         scanningGames: _games.scanning,
-        hasGameRoot: _games.preferences.root.isNotEmpty,
+        hasGameRoot: _games.preferences.directories.isNotEmpty,
         onPlayGame: _playGame,
         onOpenGame: (game) => unawaited(_openGameDetails(game)),
         gameMessage: _games.error ?? _games.notice,

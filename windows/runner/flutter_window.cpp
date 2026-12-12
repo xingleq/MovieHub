@@ -251,7 +251,17 @@ bool FlutterWindow::OnCreate() {
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
         if (call.method_name() == "activate") {
+          PollGameProcess(GetHandle());
           result->Success(flutter::EncodableValue(game_process_.Activate()));
+          return;
+        }
+        if (call.method_name() == "activeLaunchId") {
+          PollGameProcess(GetHandle());
+          if (game_process_.active()) {
+            result->Success(flutter::EncodableValue(game_process_.id()));
+          } else {
+            result->Success();
+          }
           return;
         }
         if (call.method_name() != "launch") {
@@ -275,6 +285,7 @@ bool FlutterWindow::OnCreate() {
           result->Error("invalid_arguments");
           return;
         }
+        PollGameProcess(GetHandle());
         if (game_process_.active()) {
           result->Error("game_busy");
           return;
@@ -367,18 +378,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 0;
   }
   if (message == WM_TIMER && wparam == kGameTimer && games_channel_) {
-    if (const auto exit = game_process_.Poll(hwnd)) {
-      KillTimer(hwnd, kGameTimer);
-      flutter::EncodableMap payload{
-          {flutter::EncodableValue("id"), flutter::EncodableValue(exit->id)},
-          {flutter::EncodableValue("elapsedMilliseconds"),
-           flutter::EncodableValue(exit->elapsed_milliseconds)},
-          {flutter::EncodableValue("forced"),
-           flutter::EncodableValue(exit->forced)},
-      };
-      games_channel_->InvokeMethod(
-          "exited", std::make_unique<flutter::EncodableValue>(std::move(payload)));
-    }
+    PollGameProcess(hwnd);
     return 0;
   }
 
@@ -415,6 +415,24 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+}
+
+void FlutterWindow::PollGameProcess(HWND hwnd) noexcept {
+  if (!games_channel_) {
+    return;
+  }
+  if (const auto exit = game_process_.Poll(hwnd)) {
+    KillTimer(hwnd, kGameTimer);
+    flutter::EncodableMap payload{
+        {flutter::EncodableValue("id"), flutter::EncodableValue(exit->id)},
+        {flutter::EncodableValue("elapsedMilliseconds"),
+         flutter::EncodableValue(exit->elapsed_milliseconds)},
+        {flutter::EncodableValue("forced"),
+         flutter::EncodableValue(exit->forced)},
+    };
+    games_channel_->InvokeMethod(
+        "exited", std::make_unique<flutter::EncodableValue>(std::move(payload)));
+  }
 }
 
 bool FlutterWindow::ApplyPixelCursor(LPARAM const lparam) noexcept {
